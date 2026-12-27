@@ -1,0 +1,7 @@
+# Copy these lines into android/local.properties (not tracked by git).
+# The PC running the Burbeat server: its Tailscale address (the server takes
+# nothing from the rest of the network). More than one, comma separated.
+burbeat.apiHosts=100.64.0.5
+# To put the server inside the app, so it works without a PC: the folder made
+# by the server's packaging/build_phone.py.
+# burbeat.server=C:/somewhere/phone-server

@@ -1,0 +1,93 @@
+name: burbeat
+description: "A personal music player for Windows and Android."
+publish_to: 'none'
+
+# For Android, the version's name and, after the +, its number: that one has to
+# grow for a phone to take it as an update.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Flutter's own texts (copy, paste, dates) in the app's languages.
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+  provider: ^6.1.5+1
+
+  # Animated, reorderable list with automatic diffing (queue UI).
+  # Pinned: queue_item_tile.widget.dart imports its (unexported) immediate
+  # drag-start listener; re-check that import before upgrading.
+  animated_reorderable_list: 1.3.0
+
+  # Audio playback & background tasks
+  audio_service: ^0.18.18
+  audio_session: ^0.2.2
+  smtc_windows: ^1.1.0  # Windows System Media Transport Controls (Bluetooth / media keys)
+
+  # Audio playback (media_kit)
+  media_kit: ^1.2.0
+  media_kit_libs_windows_video: ^1.0.11
+  media_kit_libs_android_audio: ^1.0.9
+
+  # File system
+  path: ^1.9.1
+  path_provider: ^2.1.5
+
+  # Database (SQLite)
+  sqflite: ^2.4.2
+  sqflite_common_ffi: ^2.3.6 # FFI for desktop
+  ffi: ^2.2.0 # free disk space on Windows
+
+  # HTTP client for API calls
+  http: ^1.5.0
+
+  # Persistent key-value settings (survives app restarts)
+  shared_preferences: ^2.3.5
+
+  # File picker for local import (MP3/M4A)
+  file_picker: ^13.4.1
+
+  # Icons.
+  lucide_icons_flutter: ^4.0.3
+
+  # Color quantization/HCT used to build the player background from artwork.
+  # Already shipped with Flutter (pinned by the SDK); declared to import it.
+  material_color_utilities: ^0.13.0
+  window_manager: ^0.5.2
+  # Screens' work areas (the miniplayer's bubble sticks to an edge); already
+  # there through window_manager.
+  screen_retriever: ^0.2.0
+  package_info_plus: ^10.2.2
+
+dependency_overrides:
+  # smtc_windows 1.1.0 was generated with flutter_rust_bridge 2.11.1;
+  # codegen and runtime versions must match exactly.
+  flutter_rust_bridge: 2.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # Virtual time for timer-based tests (already pulled in by flutter_test).
+  fake_async: ^1.3.3
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/fonts/nunito/OFL.txt
+    - assets/licenses/
+
+  fonts:
+    # The lyrics' typeface (SIL Open Font License, shown in the app's
+    # licenses). A variable font: the weight is set on its axis.
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/nunito/Nunito-Variable.ttf

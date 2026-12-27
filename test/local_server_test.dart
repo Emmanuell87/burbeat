@@ -1,0 +1,256 @@
+// The server that comes with the app: started when there's one and none is
+// on, waited for, and started again if it closes.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:burbeat/core/network/api_client.dart';
+import 'package:burbeat/core/platform/local_server.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+
+const _api = 'http://localhost:43817';
+
+/// The app's end of it: closing it closes the server.
+class _Stdin implements IOSink {
+  bool closed = false;
+  @override
+  Future<void> close() async => closed = true;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Process implements Process {
+  final _exit = Completer<int>();
+  void close(int code) => _exit.complete(code);
+  @override
+  Future<int> get exitCode => _exit.future;
+  @override
+  final IOSink stdin = _Stdin();
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  late Directory folder;
+  late List<List<String>> runs;
+  late List<_Process> processes;
+  late bool on;
+
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('burbeat_server_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File(
+      p.join(folder.path, 'python', 'python.exe'),
+    ).createSync(recursive: true);
+    runs = [];
+    processes = [];
+    on = false;
+  });
+
+  LocalServer server({Directory? at, bool answers = true}) => LocalServer(
+    folder: at ?? folder,
+    data: Directory(p.join(folder.path, 'data')),
+    retryAfter: const Duration(milliseconds: 10),
+    giveUpAfter: const Duration(milliseconds: 500),
+    watchEvery: const Duration(milliseconds: 20),
+    isFree: (port) async => !on,
+    client: MockClient((r) async {
+      if (!on) throw const SocketException('off');
+      return http.Response('{}', 200);
+    }),
+    phone: false,
+    run: (program, arguments, environment) async {
+      runs.add([program, ...arguments]);
+      if (answers) Timer(const Duration(milliseconds: 50), () => on = true);
+      final one = _Process();
+      processes.add(one);
+      return one;
+    },
+  );
+
+  test('a build without it, or an address elsewhere: nothing', () async {
+    final none = server(at: Directory(p.join(folder.path, 'none')));
+    await none.start(_api);
+    expect((none.state.value, none.starting), (LocalServerState.none, null));
+    final other = server();
+    await other.start('http://192.168.1.20:43817');
+    expect(other.state.value, LocalServerState.none);
+    expect(runs, isEmpty);
+  });
+
+  test('it starts, at the address\'s port, and is waited for', () async {
+    final s = server();
+    final started = s.start(_api);
+    expect(s.state.value, LocalServerState.starting);
+    expect(s.starting, isNotNull);
+    await started;
+    expect(s.state.value, LocalServerState.running);
+    expect(s.starting, isNull);
+    expect(runs.single.first, endsWith('python.exe'));
+    expect(runs.single.join(' '), contains('--port 43817 --with-parent'));
+  });
+
+  test('one that\'s already on is used', () async {
+    on = true;
+    final s = server();
+    await s.start(_api);
+    expect(s.state.value, LocalServerState.running);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(runs, isEmpty);
+    // Gone (it was another window's): the app starts its own, once.
+    on = false;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((runs.length, s.state.value), (1, LocalServerState.running));
+  });
+
+  test(
+    'closing by itself, it starts again; always closing, it\'s left',
+    () async {
+      final s = server();
+      await s.start(_api);
+      for (final left in [2, 3]) {
+        on = false;
+        processes.last.close(1);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        expect(s.state.value, LocalServerState.starting);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect((runs.length, s.state.value), (left, LocalServerState.running));
+      }
+      on = false;
+      processes.last.close(1);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect((runs.length, s.state.value), (3, LocalServerState.failed));
+    },
+  );
+
+  test('one that never answers doesn\'t keep the app waiting', () async {
+    final s = server(answers: false);
+    await s.start(_api);
+    expect((s.state.value, s.starting), (LocalServerState.failed, null));
+  });
+
+  test(
+    'another address chosen, it closes; this one again, it starts',
+    () async {
+      final s = server();
+      await s.start(_api);
+      await s.use(_api); // already on
+      expect(runs, hasLength(1));
+      await s.use('http://192.168.1.20:43817');
+      expect(s.state.value, LocalServerState.none);
+      expect((processes.single.stdin as _Stdin).closed, isTrue);
+      on = false;
+      processes.single.close(0); // closed on purpose: not started again
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect((runs.length, s.state.value), (1, LocalServerState.none));
+      await s.use(_api);
+      expect((runs.length, s.state.value), (2, LocalServerState.running));
+    },
+  );
+
+  group('on a phone', () {
+    const channel = MethodChannel('burbeat/server');
+    late bool has;
+    late List<Map<String, String>> environments;
+    late Set<String?> keys;
+
+    setUp(() {
+      has = true;
+      environments = [];
+      keys = {};
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (call) async => switch (call.method) {
+              'has' => has,
+              _ => {'folder': '${folder.path}/files', 'programs': '/libs'},
+            },
+          );
+    });
+
+    LocalServer phone() => LocalServer(
+      phone: true,
+      data: Directory(p.join(folder.path, 'data')),
+      isFree: (port) async => !on,
+      client: MockClient((r) async {
+        if (!on) throw const SocketException('off');
+        keys.add(r.headers['authorization']);
+        return http.Response('{}', 200);
+      }),
+      run: (program, arguments, environment) async {
+        runs.add([program, ...arguments]);
+        environments.add(environment);
+        on = true;
+        return _Process();
+      },
+    );
+
+    test('a build without it uses none', () async {
+      has = false;
+      final s = phone();
+      await s.look();
+      await s.start(_api);
+      expect((s.comesWithApp, s.state.value), (false, LocalServerState.none));
+      expect(s.keyFor(_api), isNull);
+      expect(runs, isEmpty);
+    });
+
+    test('it runs what Android installed, and only answers the app', () async {
+      final s = phone();
+      await s.look();
+      await s.start(_api);
+      expect(s.state.value, LocalServerState.running);
+      expect(runs.single.first, '/libs/libpy.so');
+      final key = s.keyFor(_api)!;
+      expect(key, hasLength(32));
+      expect(environments.single['BURBEAT_OWN_KEY'], key);
+      expect(environments.single['PYTHONHOME'], '${folder.path}/files');
+      expect(keys, {'Bearer $key'});
+      // Never told to another server, and another one each launch.
+      expect(s.keyFor('http://192.168.1.20:43817'), isNull);
+      final next = phone();
+      await next.look();
+      expect(next.keyFor(_api), isNot(key));
+
+      final was = LocalServer.instance;
+      addTearDown(() => LocalServer.instance = was);
+      LocalServer.instance = s;
+      final sent = <String?>[];
+      final api = ApiClient(
+        null,
+        MockClient((r) async {
+          sent.add(r.headers['authorization']);
+          return http.Response('', 200);
+        }),
+      );
+      await api.get(Uri.parse('$_api/search'));
+      await api.get(Uri.parse('https://lrclib.net/api/get'));
+      expect(sent, ['Bearer $key', null]);
+    });
+  });
+
+  test('requests to it wait while it starts', () async {
+    final was = LocalServer.instance;
+    addTearDown(() => LocalServer.instance = was);
+    final s = LocalServer.instance = server();
+    final asked = <bool>[];
+    final api = ApiClient(
+      null,
+      MockClient((r) async {
+        asked.add(on);
+        return http.Response('', 200);
+      }),
+    );
+    unawaited(s.start(_api));
+    await api.get(Uri.parse('$_api/search'));
+    expect(asked, [true]);
+  });
+}
