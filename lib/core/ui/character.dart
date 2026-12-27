@@ -154,6 +154,9 @@ class CharacterPoseTween extends Tween<CharacterPose> {
   CharacterPose lerp(double t) => CharacterPose.lerp(begin!, end!, t);
 }
 
+/// See [CharacterPainter.parts].
+enum CharacterParts { all, head, hands }
+
 /// Draws the app's character: a bubble with a sound wave for hair. Its colors
 /// are its own, the same as in the app's icon. No blurs on purpose, only
 /// gradients: over a game, painting it has to cost little.
@@ -164,6 +167,7 @@ class CharacterPainter extends CustomPainter {
     required this.radius,
     this.outlined = true,
     this.detailed = true,
+    this.parts = CharacterParts.all,
   });
 
   final CharacterPose pose;
@@ -178,6 +182,9 @@ class CharacterPainter extends CustomPainter {
   /// With its cheeks, the light in its eyes and the little bubbles inside,
   /// which only blur it when it's small.
   final bool detailed;
+
+  /// What of it is painted: apart, something goes between the two.
+  final CharacterParts parts;
 
   static const _ink = Color(0xFF2A0D44);
   static const _outline = Color(0xFF5B1E8C);
@@ -311,9 +318,11 @@ class CharacterPainter extends CustomPainter {
       ..save()
       ..translate(center.dx, center.dy)
       ..scale(radius);
-    _paintBody(canvas);
-    paintEyes(canvas);
-    if (pose.grip > 0) _paintHands(canvas);
+    if (parts != CharacterParts.hands) {
+      _paintBody(canvas);
+      paintEyes(canvas);
+    }
+    if (parts != CharacterParts.head && pose.grip > 0) _paintHands(canvas);
     canvas.restore();
   }
 
@@ -489,7 +498,8 @@ class CharacterPainter extends CustomPainter {
       old.center != center ||
       old.radius != radius ||
       old.outlined != outlined ||
-      old.detailed != detailed;
+      old.detailed != detailed ||
+      old.parts != parts;
 }
 
 /// The character's head as the app's logo, [size] tall with its wave.

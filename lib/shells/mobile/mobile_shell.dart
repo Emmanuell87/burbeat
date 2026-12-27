@@ -11,6 +11,7 @@ import '../../features/player/state/player_state.model.dart';
 import '../../features/playlists/state/playlists_model.dart';
 import '../../features/settings/settings.screen.dart';
 import 'mini_player.dart';
+import 'peeking_character.dart';
 import 'player/mobile_player_page.dart';
 import 'mobile_nav_bar.dart';
 import 'views/mobile_home_view.dart';
@@ -244,7 +245,10 @@ class _MobileShellState extends State<MobileShell> {
                               children: [
                                 // Another device's music, to continue here.
                                 const HandoffCard(),
-                                if (showMini) MiniPlayer(onOpen: _openPlayer),
+                                if (showMini)
+                                  PeekingCharacter(
+                                    child: MiniPlayer(onOpen: _openPlayer),
+                                  ),
                               ],
                             ),
                           ),

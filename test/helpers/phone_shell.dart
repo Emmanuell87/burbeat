@@ -26,8 +26,8 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// A player with a song loaded, without the audio engine.
-class _FakePlayer extends ChangeNotifier implements PlayerStateModel {
-  _FakePlayer({required this.isMinimized});
+class FakePlayer extends ChangeNotifier implements PlayerStateModel {
+  FakePlayer({required this.isMinimized, this.isPlaying = false});
 
   @override
   bool isMinimized;
@@ -38,7 +38,7 @@ class _FakePlayer extends ChangeNotifier implements PlayerStateModel {
   }
 
   @override
-  String? get id => null;
+  String? id;
   @override
   String? get currentFile => 'song.m4a';
   @override
@@ -46,7 +46,15 @@ class _FakePlayer extends ChangeNotifier implements PlayerStateModel {
   @override
   Duration? get sleepRemaining => null;
   @override
-  bool get isPlaying => false;
+  bool isPlaying;
+
+  /// Another song, or a pause.
+  void change({String? id, bool? playing}) {
+    this.id = id ?? this.id;
+    isPlaying = playing ?? isPlaying;
+    notifyListeners();
+  }
+
   @override
   bool get isLoading => false;
   @override
@@ -169,6 +177,7 @@ class PhoneShell {
   final ListeningModel listening;
   final queue = FakeQueue();
   late AppNavigator nav;
+  late FakePlayer player;
 
   /// The A55's screen in logical pixels, lying down and standing.
   static const landscape = Size(832, 384);
@@ -229,6 +238,7 @@ class PhoneShell {
     Size size = landscape,
     AppRoute route = AppRoute.library,
     bool playerOpen = false,
+    bool playing = false,
     bool desktop = false,
   }) async {
     if (desktop) {
@@ -244,7 +254,10 @@ class PhoneShell {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<PlayerStateModel>(
-            create: (_) => _FakePlayer(isMinimized: !playerOpen),
+            create: (_) => player = FakePlayer(
+              isMinimized: !playerOpen,
+              isPlaying: playing,
+            ),
           ),
           Provider<DownloadService>.value(value: _NoApi()),
           Provider.value(value: settings),

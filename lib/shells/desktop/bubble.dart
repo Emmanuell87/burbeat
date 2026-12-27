@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/l10n/language.dart';
 import '../../core/platform/app_window.dart';
 import '../../core/ui/character.dart';
+import '../../core/ui/character_life.dart';
 import '../../features/player/state/player_state.model.dart';
 import 'mini_player.dart';
 
@@ -223,108 +222,6 @@ class _HopState extends State<_Hop> with SingleTickerProviderStateMixin {
   );
 }
 
-/// Moves the character while music plays ([on]): a few times a second, not at
-/// each frame of the screen, which would cost several times more for
-/// something this small and slow. Over a game or a video on the whole
-/// screen, still: the processor is theirs.
-class _Life extends StatefulWidget {
-  const _Life({required this.on, required this.builder});
-
-  final bool on;
-  final Widget Function(ValueListenable<CharacterMotion> motion) builder;
-
-  @override
-  State<_Life> createState() => _LifeState();
-}
-
-class _LifeState extends State<_Life> {
-  static const _step = Duration(milliseconds: 66);
-  static const _lookEvery = Duration(seconds: 2);
-
-  /// Closing, closed and opening, a step each.
-  static const _blink = [0.5, 1.0, 0.5];
-
-  final _motion = ValueNotifier(const CharacterMotion());
-  final _random = math.Random();
-  Timer? _steps;
-  Timer? _looks;
-  int _count = 0;
-  int _blinkAt = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.on) _start();
-  }
-
-  @override
-  void didUpdateWidget(_Life old) {
-    super.didUpdateWidget(old);
-    if (widget.on == old.on) return;
-    widget.on ? _start() : _stop();
-  }
-
-  void _start() {
-    _looks = Timer.periodic(_lookEvery, (_) => _look());
-    _move();
-    unawaited(_look());
-  }
-
-  void _stop() {
-    _looks?.cancel();
-    _looks = null;
-    _rest();
-  }
-
-  Future<void> _look() async {
-    bool covered;
-    try {
-      covered = await AppWindow.instance.covered();
-    } catch (_) {
-      covered = false;
-    }
-    if (!mounted || _looks == null) return;
-    covered ? _rest() : _move();
-  }
-
-  void _move() {
-    if (_steps != null) return;
-    _blinkAt = _count + _untilBlink();
-    _steps = Timer.periodic(_step, (_) => _next());
-  }
-
-  /// Stays as it is, with its eyes open.
-  void _rest() {
-    _steps?.cancel();
-    _steps = null;
-    _motion.value = CharacterMotion(peaks: _motion.value.peaks);
-  }
-
-  /// Between 3 and 8 seconds.
-  int _untilBlink() => 45 + _random.nextInt(75);
-
-  void _next() {
-    _count++;
-    final blinking = _count - _blinkAt;
-    if (blinking >= _blink.length) _blinkAt = _count + _untilBlink();
-    _motion.value = CharacterMotion.at(
-      _count * _step.inMilliseconds / 1000,
-      blink: blinking >= 0 && blinking < _blink.length ? _blink[blinking] : 0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _steps?.cancel();
-    _looks?.cancel();
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_motion);
-}
-
 /// The character, which the mouse opens the miniplayer with and drags.
 class _Character extends StatelessWidget {
   const _Character({
@@ -335,7 +232,7 @@ class _Character extends StatelessWidget {
 
   final CharacterPose pose;
 
-  /// See [_Life].
+  /// See [CharacterLife].
   final bool alive;
 
   /// The middle of its head.
@@ -355,8 +252,9 @@ class _Character extends StatelessWidget {
         onTapDown: (_) => AppWindow.instance.bubblePressed(),
         onTap: AppWindow.instance.bubbleClicked,
         onPanStart: (_) => AppWindow.instance.dragBubble(),
-        child: _Life(
+        child: CharacterLife(
           on: alive,
+          covered: AppWindow.instance.covered,
           builder: (motion) => TweenAnimationBuilder<CharacterPose>(
             tween: CharacterPoseTween(end: pose),
             duration: const Duration(milliseconds: 160),
