@@ -139,12 +139,13 @@ class DownloadService {
         .toList();
   }
 
-  /// YouTube Music's lyrics of a song ([videoId]), timed and plain; null if
-  /// it has none or the server can't be asked. Never throws.
+  /// YouTube Music's lyrics of a song ([videoId]), timed and plain: both
+  /// null if it has none. Null if it couldn't be asked. Never throws.
   Future<FoundLyrics?> lyricsOf(String videoId) async {
     try {
       final uri = Uri.parse(_apiUrl).replace(path: '/lyrics/$videoId');
       final resp = await _client.get(uri).timeout(const Duration(seconds: 15));
+      if (resp.statusCode == 404) return (synced: null, plain: null);
       if (resp.statusCode != 200) return null;
       final json =
           jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;

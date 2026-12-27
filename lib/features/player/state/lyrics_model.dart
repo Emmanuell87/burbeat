@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:burbeat/core/models/song.dart';
 import 'package:burbeat/features/player/state/player_state.model.dart';
 import 'package:burbeat/core/database/database.service.dart';
@@ -18,13 +18,18 @@ enum TranslationStatus { none, loading, shown, sameLanguage, failed }
 
 /// The lyrics of the song playing, and the line being sung.
 ///
-/// Where they come from, in order: LRCLIB's timed lyrics (asked straight
-/// from this device, so the PC isn't needed), YouTube Music's timed ones
-/// (through the server, by the song's own id), and if neither is timed,
-/// the plain text (LRCLIB's from the same answer, else YouTube Music's).
+/// Where they come from, in order: YouTube Music's timed lyrics (through the
+/// server, by the song's own id), LRCLIB's timed ones (asked straight from
+/// this device), and if neither is timed, the plain text (LRCLIB's from the
+/// same answer, else YouTube Music's). Anyone writes LRCLIB's times: of 11
+/// songs whose lines were compared with the voice in the audio, four were
+/// off by 0.3 to 2.4 seconds, and YouTube Music's weren't.
 /// LRCLIB is asked with the song's length, so it never answers another
-/// version of it. What's found is kept in the library; plain lyrics kept
-/// are shown at once while a timed version is looked for again.
+/// version of it.
+///
+/// What's found is kept in the library and shown at once the next time;
+/// plain lyrics, and LRCLIB's from when YouTube Music couldn't be asked, are
+/// looked up again meanwhile.
 ///
 /// With [translating] on, each song's lines are also shown translated: an
 /// automatic translation, made by the server and kept with the lyrics.
@@ -33,12 +38,20 @@ class LyricsModel extends ChangeNotifier {
   final PlayerStateModel _player;
   final DatabaseService _db = DatabaseService();
 
-  /// YouTube Music's lyrics of a song (null: none, or no server).
+  /// YouTube Music's lyrics of a song (null: it couldn't be asked).
   final Future<FoundLyrics?> Function(String youtubeId)? _second;
 
   /// Translates lines to a language (null: it can't be done now).
   final Future<LyricsTranslation?> Function(List<String> lines, String to)?
   _translator;
+
+  /// Written before the timed lyrics kept, once YouTube Music answered: which
+  /// ones they are. Without either, it's still to be asked.
+  static const _fromYtm = '[from:ytm]\n';
+  static const _fromLrclib = '[from:lrclib]\n';
+
+  /// How long LRCLIB's lyrics wait for YouTube Music's.
+  static const _secondWait = Duration(seconds: 4);
 
   /// Remembers [translating].
   final SettingsService? _settings;
@@ -127,11 +140,7 @@ class LyricsModel extends ChangeNotifier {
       notifyListeners();
       unawaited(_translate());
       if (!keptPlain) {
-        // Log the lookup it would make, without delaying the cached lyrics.
-        unawaited(() async {
-          final q = await _lookupFor(youtubeId, song, artist, title);
-          if (q != null) _logLookup('cache hit (not fetched)', q);
-        }());
+        await _improve(youtubeId, cached, song, artist, title);
         return;
       }
       // Plain: a timed version may have turned up since.
@@ -157,6 +166,74 @@ class LyricsModel extends ChangeNotifier {
     }
     notifyListeners();
     unawaited(_translate());
+  }
+
+  /// The timed lyrics [kept] and showing are LRCLIB's: YouTube Music's take
+  /// their place, if it has them.
+  Future<void> _improve(
+    String youtubeId,
+    String kept,
+    Song? song,
+    String artist,
+    String title,
+  ) async {
+    if (kept.startsWith(_fromYtm) ||
+        kept.startsWith(_fromLrclib) ||
+        _second == null ||
+        !_isVideoId(youtubeId)) {
+      return;
+    }
+    final q = await _lookupFor(youtubeId, song, artist, title);
+    if (q == null) return;
+    final ytm = await _askSecond(youtubeId);
+    if (ytm == null || _disposed || _lastTrackId != youtubeId) return;
+    final better = _timed(ytm, q.duration);
+    if (better == null) {
+      unawaited(
+        _db.saveSyncedLyrics(
+          youtubeId,
+          '$_fromLrclib$kept',
+          keepTranslation: true,
+        ),
+      );
+      return;
+    }
+    print('[Lyrics] YouTube Music\'s times replace the ones kept');
+    final before = [for (final l in lines) l.text];
+    _show(better);
+    // The same lines at other times: their translation is still good.
+    final sameText = listEquals(before, [for (final l in lines) l.text]);
+    await _db.saveSyncedLyrics(
+      youtubeId,
+      '$_fromYtm$better',
+      keepTranslation: sameText,
+    );
+    if (_disposed || _lastTrackId != youtubeId) return;
+    notifyListeners();
+    unawaited(_translate());
+  }
+
+  /// YouTube Music's answer; null if there wasn't one.
+  Future<FoundLyrics?> _askSecond(String youtubeId) async {
+    try {
+      return await _second?.call(youtubeId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The timed lyrics in [found]; null if there are none, or they go on after
+  /// the song is over (another version's).
+  String? _timed(FoundLyrics? found, Duration? length) {
+    final text = found?.synced;
+    if (text == null || !LyricsService.isTimed(text)) return null;
+    final parsed = _service.parseLrc(text);
+    if (parsed.isEmpty) return null;
+    if (length != null &&
+        parsed.last.time > length + const Duration(seconds: 1)) {
+      return null;
+    }
+    return text;
   }
 
   /// Shows or hides the translation, from now on. Returns how it went for
@@ -244,24 +321,24 @@ class LyricsModel extends ChangeNotifier {
     String youtubeId,
     ({String artist, String title, Duration? duration}) q,
   ) async {
-    // Both at once: YouTube Music's answer is ready if LRCLIB's isn't timed.
+    // Both at once: LRCLIB's answer is ready if YouTube Music's isn't timed.
+    final first = _service.fetch(q.artist, q.title, duration: q.duration);
     final second = _isVideoId(youtubeId)
-        ? (_second?.call(youtubeId).catchError((_) => null) ??
-              Future<FoundLyrics?>.value())
+        ? _askSecond(youtubeId)
         : Future<FoundLyrics?>.value();
-    final lrclib = await _service.fetch(
-      q.artist,
-      q.title,
-      duration: q.duration,
-    );
-    if (lrclib?.synced case final s? when LyricsService.isTimed(s)) {
-      return s;
-    }
-    final ytm = await second;
-    if (ytm?.synced case final s? when LyricsService.isTimed(s)) {
+    var ytm = await second.timeout(_secondWait, onTimeout: () => null);
+    if (_timed(ytm, q.duration) case final s?) {
       print('[Lyrics] timed lyrics from YouTube Music');
-      return s;
+      return '$_fromYtm$s';
     }
+    final lrclib = await first;
+    if (lrclib?.synced case final s? when LyricsService.isTimed(s)) {
+      // Late or without an answer, it's asked again the next time.
+      return ytm == null ? s : '$_fromLrclib$s';
+    }
+    // Nothing else to show: it's worth the wait.
+    ytm ??= await second;
+    if (_timed(ytm, q.duration) case final s?) return '$_fromYtm$s';
     return lrclib?.plain ?? ytm?.plain;
   }
 

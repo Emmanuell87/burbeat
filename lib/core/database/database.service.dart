@@ -761,11 +761,15 @@ class DatabaseService {
   }
 
   /// Saves the song's lyrics; the translation was of the ones before.
-  Future<void> saveSyncedLyrics(String youtubeId, String lrc) async {
+  Future<void> saveSyncedLyrics(
+    String youtubeId,
+    String lrc, {
+    bool keepTranslation = false,
+  }) async {
     final db = await database;
     await db.update(
       'songs',
-      {'syncedLyrics': lrc, 'lyricsTranslation': null},
+      {'syncedLyrics': lrc, if (!keepTranslation) 'lyricsTranslation': null},
       where: 'youtubeId = ?',
       whereArgs: [youtubeId],
     );

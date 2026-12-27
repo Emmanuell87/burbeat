@@ -79,6 +79,8 @@ class LyricsService {
       LyricLine(time: Duration.zero, text: line.trim()),
   ];
 
+  /// The lines, by time: some files have a few out of order (an empty line's
+  /// time, usually), and the line being sung is looked for in order.
   List<LyricLine> parseLrc(String lrc) {
     final result = <LyricLine>[];
     final re = RegExp(r'^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$');
@@ -101,6 +103,12 @@ class LyricsService {
       );
     }
 
-    return result;
+    // Dart's sort may swap lines with the same time.
+    final order = [for (final (i, line) in result.indexed) (line.time, i)]
+      ..sort((a, b) {
+        final byTime = a.$1.compareTo(b.$1);
+        return byTime != 0 ? byTime : a.$2 - b.$2;
+      });
+    return [for (final (_, i) in order) result[i]];
   }
 }

@@ -1,4 +1,4 @@
-// Where the lyrics come from, in order: LRCLIB timed, YouTube Music timed,
+// Where the lyrics come from, in order: YouTube Music timed, LRCLIB timed,
 // then plain (LRCLIB's, else YouTube Music's). What's found is kept.
 
 import 'dart:async';
@@ -41,7 +41,7 @@ class _Player extends ChangeNotifier implements PlayerStateModel {
   @override
   String? get title => 'FIREFLY';
   @override
-  Duration get position => Duration.zero;
+  Duration position = Duration.zero;
   @override
   Future<Duration?> decodedDurationOf(
     String trackId, {
@@ -97,14 +97,76 @@ void main() {
     return model;
   }
 
-  test('LRCLIB timed first', () async {
-    final m = await load(
-      _Lrclib((synced: _lrc, plain: 'plain')),
-      ytm: (synced: '[00:02.00]other', plain: null),
-    );
+  const none = (synced: null, plain: null);
+
+  test('YouTube Music timed first, and not looked up again', () async {
+    final lrclib = _Lrclib((synced: '[00:02.00]other', plain: 'plain'));
+    var m = await load(lrclib, ytm: (synced: _lrc, plain: null));
     expect(m.synced, isTrue);
     expect(m.lines.map((l) => l.text), ['timed one', 'timed two']);
-    expect(await db.getSyncedLyrics(_id), _lrc);
+    final asked = <String>[];
+    lrclib.asked = 0;
+    m = await load(lrclib, askedYtm: asked);
+    expect(m.lines.map((l) => l.text), ['timed one', 'timed two']);
+    expect(asked, isEmpty);
+    expect(lrclib.asked, 0);
+  });
+
+  test('YouTube Music without times: LRCLIB\'s, and that\'s settled', () async {
+    var m = await load(_Lrclib((synced: _lrc, plain: null)), ytm: none);
+    expect(m.lines.first.text, 'timed one');
+    final asked = <String>[];
+    m = await load(_Lrclib(null), askedYtm: asked);
+    expect(m.lines.first.text, 'timed one');
+    expect(asked, isEmpty);
+  });
+
+  test('YouTube Music\'s go on after the song is over: LRCLIB\'s', () async {
+    final m = await load(
+      _Lrclib((synced: _lrc, plain: null)),
+      ytm: (synced: '[00:01.00]long\n[05:00.00]version', plain: null),
+    );
+    expect(m.lines.first.text, 'timed one');
+  });
+
+  test('YouTube Music couldn\'t be asked: LRCLIB\'s, until it can', () async {
+    var m = await load(_Lrclib((synced: _lrc, plain: null)));
+    expect(m.lines.first.text, 'timed one');
+    await db.saveLyricsTranslation(_id, '{}');
+
+    // The same lines at better times: the translation stays.
+    const better = '[00:01.50]timed one\n[00:05.50]timed two';
+    m = await load(_Lrclib(null), ytm: (synced: better, plain: null));
+    expect(m.lines.first.time, const Duration(milliseconds: 1500));
+    expect(await db.getLyricsTranslation(_id), '{}');
+    final asked = <String>[];
+    m = await load(_Lrclib(null), askedYtm: asked);
+    expect(m.lines.first.time, const Duration(milliseconds: 1500));
+    expect(asked, isEmpty);
+  });
+
+  test('kept from before, other lines in YouTube Music: theirs', () async {
+    await db.saveSyncedLyrics(_id, _lrc);
+    await db.saveLyricsTranslation(_id, '{}');
+    final m = await load(
+      _Lrclib(null),
+      ytm: (synced: '[00:03.00]another', plain: null),
+    );
+    expect(m.lines.single.text, 'another');
+    expect(await db.getLyricsTranslation(_id), isNull);
+  });
+
+  test('lines out of order in the file are sung in order', () async {
+    // «Sex & Drugs» in LRCLIB: an empty line written before its time. The
+    // line before it stayed lit until then (2026-12-27).
+    const lrc = '[01:06.14]before\n[01:12.51]\n[01:09.35]late\n[01:12.59]after';
+    final lines = LyricsService().parseLrc(lrc);
+    expect(lines.map((l) => l.text), ['before', 'late', '', 'after']);
+    final player = _Player(_id)..position = const Duration(seconds: 71);
+    await db.saveSyncedLyrics(_id, lrc);
+    final m = LyricsModel(_Lrclib(null), player);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(m.lines[m.currentIndex].text, 'late');
   });
 
   test('LRCLIB only plain: YouTube Music\'s timed ones win', () async {
@@ -144,7 +206,7 @@ void main() {
     final m = await load(_Lrclib((synced: _lrc, plain: 'x')));
     expect(m.synced, isTrue);
     expect(m.lines.first.text, 'timed one');
-    expect(await db.getSyncedLyrics(_id), _lrc);
+    expect(await db.getSyncedLyrics(_id), contains(_lrc));
   });
 
   test('timed kept: not looked up again', () async {
