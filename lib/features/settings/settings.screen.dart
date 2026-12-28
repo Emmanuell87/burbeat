@@ -137,6 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsGroup(
                       child: Column(
                         children: [
+                          const _NewVersionRow(),
                           for (final c in SettingsCategory.shown) ...[
                             if (c == SettingsCategory.about)
                               const _LanguageRow(),
@@ -203,6 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     final tiles = [
+      const _NewVersionRow(),
       for (final c in SettingsCategory.shown) ...[
         // Not a page of its own: whoever can't read this language finds it
         // at a glance.
@@ -317,6 +319,27 @@ class _LanguageRow extends StatelessWidget {
         value: AppLanguage.current.value,
         onChanged: (l) => l.choose(context.read<SettingsService>()),
       ),
+    );
+  }
+}
+
+/// A newer version of the app, first in the list while there's one: also
+/// after its notice was closed.
+class _NewVersionRow extends StatelessWidget {
+  const _NewVersionRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final updates = context.watch<NewVersion?>();
+    final version = updates?.available;
+    if (updates == null || version == null) return const SizedBox.shrink();
+    return SettingsRow(
+      leading: const SettingsRowIcon(LucideIcons.sparkles, selected: true),
+      title: tr.versionOut(version),
+      subtitle: tr.youHaveVersion(updates.current),
+      trailing: tr.download,
+      selected: true,
+      onTap: () => openNewVersion(context),
     );
   }
 }
@@ -638,23 +661,11 @@ class _VersionRowState extends State<_VersionRow> {
 
   @override
   Widget build(BuildContext context) {
-    final available = context.watch<NewVersion?>()?.available;
     return FutureBuilder<PackageInfo>(
       future: _info,
       builder: (context, snapshot) => SettingsRow(
         title: tr.version,
-        subtitle: available == null ? null : tr.versionOut(available),
         trailing: snapshot.data?.version ?? '',
-        trailingWidget: available == null
-            ? null
-            : Text(
-                tr.download,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontSize: AppTextSize.body,
-                ),
-              ),
-        onTap: available == null ? null : () => openNewVersion(context),
       ),
     );
   }

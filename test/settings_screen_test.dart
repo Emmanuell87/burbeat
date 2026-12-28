@@ -13,6 +13,7 @@ import 'package:burbeat/features/library/state/library_model.dart';
 import 'package:burbeat/features/settings/settings.screen.dart';
 import 'package:burbeat/features/settings/state/playback_settings.dart';
 import 'package:burbeat/features/streaming/stream_songs.dart';
+import 'package:burbeat/features/updates/state/new_version.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,7 +156,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> pump(WidgetTester tester, {double width = 800}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    double width = 800,
+    NewVersion? newVersion,
+  }) async {
     // Tall: every group built at once.
     tester.view.physicalSize = Size(width, 3000);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +170,7 @@ void main() {
         providers: [
           Provider<DownloadService>.value(value: downloads),
           Provider<SettingsService>.value(value: settings),
+          ChangeNotifierProvider<NewVersion?>.value(value: newVersion),
           ChangeNotifierProvider<LibraryBackupModel>.value(value: backup),
           ChangeNotifierProvider.value(value: prefs),
           ChangeNotifierProvider(
@@ -488,6 +494,34 @@ void main() {
     );
     expect(find.textContaining('"Restored · 14 Dec"'), findsOneWidget);
   });
+
+  for (final (name, width, phone) in [
+    ('phone', 360.0, true),
+    ('desktop', 800.0, false),
+    ('desktop, wide', 1200.0, false),
+  ]) {
+    testWidgets('a newer version heads the list, its notice closed or not '
+        '($name)', (tester) async {
+      if (phone) {
+        FormFactor.togglePreview();
+        addTearDown(FormFactor.togglePreview);
+      }
+      final version = NewVersion(
+        settings: SettingsService.inMemory({'version.latest': '1.1.0'}),
+        current: '1.0.0',
+      );
+      await version.dismiss();
+      expect(version.notice, isNull);
+      await pump(tester, width: width, newVersion: version);
+      final row = find.text('Burbeat 1.1.0 is out');
+      expect(row, findsOneWidget);
+      expect(find.text('Download'), findsOneWidget);
+      expect(
+        tester.getRect(row).top,
+        lessThan(tester.getRect(find.text('Media quality').first).top - 60),
+      );
+    });
+  }
 
   testWidgets('phone: a list of categories, each opening its page', (
     tester,
