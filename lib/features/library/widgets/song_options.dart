@@ -96,7 +96,7 @@ List<SheetOption> addToLibraryOptions(BuildContext context, Song song) => [
 ];
 
 /// A song heard by streaming (the player's, the queue's): queue, keep it in
-/// the library, download, playlist (downloads it first).
+/// the library, download, playlist (keeps it too).
 List<SheetOption> streamedSongOptions(BuildContext context, Song song) => [
   ...songQueueOptions(context, song),
   ...addToLibraryOptions(context, song),

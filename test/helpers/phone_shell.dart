@@ -18,6 +18,7 @@ import 'package:burbeat/features/playlists/state/playlists_model.dart';
 import 'package:burbeat/features/player/models/repeat_mode.dart';
 import 'package:burbeat/features/queue/state/queue_state.model.dart';
 import 'package:burbeat/features/search/state/search_model.dart';
+import 'package:burbeat/features/streaming/stream_songs.dart';
 import 'package:burbeat/features/updates/state/new_version.dart';
 import 'package:burbeat/shells/desktop/desktop_shell.dart';
 import 'package:burbeat/shells/mobile/mobile_shell.dart';
@@ -118,7 +119,7 @@ class FakeQueue extends ChangeNotifier implements QueueStateModel {
   final calls = <String>[];
 
   @override
-  Song? get current => null;
+  Song? current;
   @override
   bool get shuffleEnabled => false;
   @override
@@ -159,6 +160,15 @@ class FakeQueue extends ChangeNotifier implements QueueStateModel {
 class _NoApi implements DownloadService {
   @override
   Future<bool> checkHealth() async => true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Songs heard by streaming, without covers.
+class _Streams implements StreamSongs {
+  @override
+  Future<String?> keptCoverFor(String youtubeId) async => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -263,6 +273,7 @@ class PhoneShell {
           ),
           Provider<DownloadService>.value(value: _NoApi()),
           Provider.value(value: settings),
+          Provider<StreamSongs>.value(value: _Streams()),
           ChangeNotifierProvider<QueueStateModel>.value(value: queue),
           ChangeNotifierProvider<LyricsModel>(create: (_) => _FakeLyrics()),
           ChangeNotifierProvider.value(value: library),

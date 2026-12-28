@@ -27,6 +27,7 @@ class KeepButton extends StatefulWidget {
     required this.onDownload,
     this.color,
     this.lit,
+    this.size = AppIconSize.action,
   });
 
   final String videoId;
@@ -42,6 +43,9 @@ class KeepButton extends StatefulWidget {
 
   /// Of the ones of a song that is; the brand's if not given.
   final Color? lit;
+
+  /// Of its icon.
+  final double size;
 
   /// After keeping a song, how long the ✓ stays, and until it can be
   /// downloaded: a double click, or tap, only keeps it.
@@ -99,7 +103,7 @@ class _KeepButtonState extends State<KeepButton> {
 
     if (downloaded) {
       return IconButton(
-        icon: Icon(Icons.favorite, color: lit, size: AppIconSize.action),
+        icon: Icon(Icons.favorite, color: lit, size: widget.size),
         tooltip: tr.downloaded,
         onPressed: null,
       );
@@ -116,7 +120,7 @@ class _KeepButtonState extends State<KeepButton> {
                 : (_hover || FormFactor.isMobile)
                 ? LucideIcons300.download
                 : Icons.favorite_border,
-            size: AppIconSize.action,
+            size: widget.size,
           ),
           color: lit,
           disabledColor: lit,
@@ -129,7 +133,7 @@ class _KeepButtonState extends State<KeepButton> {
         );
       case null:
         return IconButton(
-          icon: const Icon(LucideIcons300.heartPlus, size: AppIconSize.action),
+          icon: Icon(LucideIcons300.heartPlus, size: widget.size),
           color: widget.color ?? colors.textSecondary,
           tooltip: tr.addToLibrary,
           onPressed: _keep,
@@ -139,7 +143,7 @@ class _KeepButtonState extends State<KeepButton> {
           icon: Icon(
             LucideIcons300.clock,
             color: colors.textSecondary,
-            size: AppIconSize.action,
+            size: widget.size,
           ),
           tooltip: tr.queuedClickToCancel,
           onPressed: cancel,
@@ -150,10 +154,10 @@ class _KeepButtonState extends State<KeepButton> {
               ? Icon(
                   LucideIcons.x,
                   color: colors.textSecondary,
-                  size: AppIconSize.action,
+                  size: widget.size,
                 )
               : SizedBox.square(
-                  dimension: AppIconSize.action,
+                  dimension: widget.size,
                   child: CircularProgressIndicator(
                     // Spins until the server reports progress.
                     value: progress > 0 ? progress : null,

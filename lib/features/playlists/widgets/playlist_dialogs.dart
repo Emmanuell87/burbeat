@@ -8,6 +8,7 @@ import '../../../core/models/playlist.dart';
 import '../../../core/theme/custom_colors.dart';
 import '../../../core/models/song.dart';
 import '../../../core/theme/icon_sizes.dart';
+import '../../../core/utils/logging.dart';
 import '../../library/widgets/song_actions.dart';
 import '../../streaming/stream_actions.dart';
 import '../state/playlists_model.dart';
@@ -51,17 +52,28 @@ Future<String?> showCreatePlaylistDialog(BuildContext context) async {
 }
 
 /// Lets the user add [song] to one of their playlists, or to a new one.
-/// A song heard by streaming is downloaded first (playlists only hold
-/// library songs).
+/// A song heard by streaming is kept in the library then, without
+/// downloading it (playlists only hold library songs).
 ///
 /// [context] must outlive the dialog (the screen's, not a list row's).
 Future<void> showAddToPlaylistDialog(BuildContext context, Song song) async {
-  if (song.id == null) {
-    final saved = await songInLibrary(context, song);
-    if (saved == null || !context.mounted) return;
-    song = saved;
-  }
   final playlists = context.read<PlaylistsModel>();
+  Future<void> addTo(Playlist pl) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      final kept = await songInLibrary(context, song);
+      await playlists.addSong(pl.id!, kept!.id!);
+      message = tr.addedToPlaylist(pl.name);
+    } catch (e) {
+      logW('[Playlists] adding ${song.youtubeId}: $e');
+      message = tr.couldntAdd(song.title);
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -79,13 +91,9 @@ Future<void> showAddToPlaylistDialog(BuildContext context, Song song) async {
                     size: AppIconSize.action,
                   ),
                   title: Text(pl.name),
-                  onTap: () async {
+                  onTap: () {
                     Navigator.pop(ctx);
-                    await playlists.addSong(pl.id!, song.id!);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(tr.addedToPlaylist(pl.name))),
-                    );
+                    if (context.mounted) addTo(pl);
                   },
                 ),
               ),
@@ -102,11 +110,7 @@ Future<void> showAddToPlaylistDialog(BuildContext context, Song song) async {
                   final name = await showCreatePlaylistDialog(context);
                   if (name == null || !context.mounted) return;
                   final pl = await playlists.create(name);
-                  await playlists.addSong(pl.id!, song.id!);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(tr.addedToPlaylist(pl.name))),
-                  );
+                  if (context.mounted) await addTo(pl);
                 },
               ),
             ],

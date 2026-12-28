@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,7 @@ import '../../core/ui/message_bar.dart';
 import '../../core/utils/logging.dart';
 import '../downloads/state/song_downloads.dart';
 import '../library/state/library_model.dart';
+import '../playlists/state/playlists_model.dart';
 import '../queue/state/queue_state.model.dart';
 import '../search/models/search_result.dart';
 import '../settings/state/playback_settings.dart';
@@ -114,35 +117,36 @@ Future<void> queueSearchResult(
   );
 }
 
-/// The library's copy of [song]: a song heard by streaming is downloaded
-/// first (a playlist only holds library songs). Null if the download
-/// failed or was cancelled; the user is told why.
+/// The library's copy of [song]: one heard by streaming is kept there first,
+/// without downloading it (a playlist only holds library songs). One that's
+/// downloading now is waited for: it comes with its own.
 ///
-/// [context] must outlive the download (a screen's, not a list row's).
+/// [context] must outlive the wait (a screen's, not a list row's).
 Future<Song?> songInLibrary(BuildContext context, Song song) async {
   if (song.id != null) return song;
+  final id = song.youtubeId;
   final library = context.read<LibraryModel>();
-  Song? inLibrary() => library.find(song.youtubeId);
-
-  final have = inLibrary();
+  final have = library.find(id);
   if (have != null) return have;
-  final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(
-    SnackBar(content: Text(tr.downloadingFirst(song.title))),
-  );
-  final message = await context.read<SongDownloads>().download(
-    SongDownloads.linkFor(song.youtubeId),
-    title: song.title,
-    author: song.author,
-    artUrl: _webCover(context, song),
-  );
-  final got = inLibrary();
-  if (got == null) {
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(messageBar(message));
+  final streams = context.read<StreamSongs>();
+  final downloads = context.read<SongDownloads>();
+  final playlists = context.read<PlaylistsModel>();
+  if (downloads.statusOf(id) != null) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr.downloadingFirst(song.title))));
+    await downloads.download(SongDownloads.linkFor(id));
+    final got = library.find(id);
+    if (got != null) return got;
   }
-  return got;
+  await library.addStreamed(song);
+  unawaited(
+    library
+        .coverLater(id, streams.keptCoverFor)
+        .then((_) => playlists.refresh()) // the one open shows it too
+        .catchError((Object e) => logW('[Library] the cover of $id: $e')),
+  );
+  return library.find(id);
 }
 
 /// Whether [song] is heard by streaming and can be downloaded now: not

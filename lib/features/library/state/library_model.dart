@@ -177,13 +177,21 @@ class LibraryModel extends ChangeNotifier {
       duration: song.duration,
     );
     add(bare.copyWith(id: await _db.insertSong(bare)));
-    final path = await cover?.call(id);
+    if (cover != null) await coverLater(id, cover);
+    return true;
+  }
+
+  /// Gives the song [id] the cover [cover] finds, if it does.
+  Future<void> coverLater(
+    String id,
+    Future<String?> Function(String youtubeId) cover,
+  ) async {
+    final path = await cover(id);
     final i = _songs.indexWhere((s) => s.youtubeId == id);
-    if (path == null || i == -1) return true;
+    if (path == null || i == -1) return;
     await _db.updateSongCover(id, path);
     _songs[i] = _songs[i].copyWith(thumbnailUrl: path);
     notifyListeners();
-    return true;
   }
 
   /// The library's song with [youtubeId], or null.

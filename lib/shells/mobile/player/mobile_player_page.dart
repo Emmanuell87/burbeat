@@ -13,16 +13,18 @@ import '../../../core/theme/icon_sizes.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/ui/fit_column.dart';
 import '../../../core/ui/marquee_text.dart';
+import '../../../features/downloads/widgets/keep_button.dart';
+import '../../../features/library/state/library_model.dart';
 import '../../../features/library/widgets/song_menu_button.dart';
 import '../../../features/player/state/lyrics_model.dart';
 import '../../../features/player/state/player_state.model.dart';
 import '../../../features/player/widgets/artwork_tint.dart';
-import '../../../features/playlists/widgets/playlist_dialogs.dart';
 import '../../../features/queue/state/queue_state.model.dart';
 import '../../../features/queue/widgets/queue_view.widget.dart';
 import '../../../features/player/widgets/lyrics_translate_button.dart';
 import '../../../features/player/widgets/lyrics_view.dart';
 import '../../../features/remote/widgets/devices_button.dart';
+import '../../../features/streaming/stream_actions.dart';
 import 'mobile_lyrics_page.dart';
 import 'player_parts.dart';
 import 'player_sheets.dart';
@@ -31,8 +33,8 @@ part 'mobile_player_lyrics.dart';
 part 'mobile_player_pieces.dart';
 
 /// The player on the phone, over the whole app: minimize, where the queue
-/// came from and the song's ⋮ menu; the artwork; title, artist and add to
-/// playlist; progress; shuffle, previous, play / pause, next, repeat; the
+/// came from and the song's ⋮ menu; the artwork; title, artist and the ♡
+/// that keeps the song; progress; shuffle, previous, play / pause, next, repeat; the
 /// sleep timer and the queue; and, scrolling down, a lyrics card that
 /// opens them full screen. Its color comes from the artwork.
 ///

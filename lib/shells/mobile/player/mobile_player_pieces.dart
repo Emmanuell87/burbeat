@@ -184,18 +184,32 @@ class _Titles extends StatelessWidget {
             ],
           ),
         ),
-        IconButton(
-          tooltip: tr.addToPlaylist,
-          onPressed: song == null
-              ? null
-              : () => showAddToPlaylistDialog(context, song),
-          icon: const Icon(
-            LucideIcons.circlePlus,
-            size: AppIconSize.large,
-            color: Colors.white,
-          ),
-        ),
+        if (song != null) _Keep(song),
       ],
+    );
+  }
+}
+
+/// The ♡ of the song playing: keeps it in the library, then downloads it.
+class _Keep extends StatelessWidget {
+  const _Keep(this.song);
+
+  final Song song;
+
+  @override
+  Widget build(BuildContext context) {
+    // Taken out of the library while it plays from its file.
+    if (!song.isStream &&
+        !context.select<LibraryModel, bool>((l) => l.has(song.youtubeId))) {
+      return const SizedBox.shrink();
+    }
+    return KeepButton(
+      videoId: song.youtubeId,
+      size: AppIconSize.large,
+      color: Colors.white,
+      lit: playerAccent,
+      onKeep: () => addToLibrary(context, song),
+      onDownload: () => downloadStreamedSong(context, song),
     );
   }
 }
