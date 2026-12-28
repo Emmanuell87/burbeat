@@ -42,8 +42,9 @@ class ServerFiles {
 ///
 /// It starts with the app and closes with it, however the app ends: it
 /// leaves when the standard input the app holds open does. If it closes
-/// alone it's started again. One already answering at the address (left on
-/// by the user, or by another window of the app) is used while it lasts.
+/// alone it's started again. On a PC, one already answering at the address
+/// (left on by the user, or by another window of the app) is used while it
+/// lasts. With anything else at its port, it goes to another ([reached]).
 class LocalServer {
   LocalServer({
     Directory? folder,
@@ -97,7 +98,11 @@ class LocalServer {
     LocalServerState.none,
   );
   Completer<void>? _starting;
+  Completer<void>? _placing;
   Process? _process;
+
+  /// The port it was asked for and the one it's at, when that one was taken.
+  ({int asked, int at})? _moved;
   bool _hasOnPhone = false;
   Directory? _unpacked;
 
@@ -119,6 +124,18 @@ class LocalServer {
 
   /// Done once requests can be sent: at once, but while it starts.
   Future<void>? get starting => _starting?.future;
+
+  /// Done once [reached] is right: almost at once.
+  Future<void>? get placing => _placing?.future;
+
+  /// Where the server asked for at [api] really is: another port, if the
+  /// app's own found that one taken.
+  String reached(String api) {
+    final moved = _moved;
+    if (moved == null || !isUsed(api)) return api;
+    final uri = Uri.parse(api);
+    return uri.port == moved.asked ? '${uri.replace(port: moved.at)}' : api;
+  }
 
   /// Where it is (it may not be there).
   Directory get folder =>
@@ -191,39 +208,78 @@ class LocalServer {
   /// Starts it, if this build has it and [api] is this device.
   Future<void> start(String api) async {
     if (!isUsed(api)) return;
-    final address = Uri.parse(api);
+    var address = Uri.parse(api);
+    if (_moved case final moved? when moved.at == address.port) {
+      address = address.replace(port: moved.asked);
+    }
     final turn = ++_turn;
     final starting = _starting = Completer<void>();
+    final placing = _placing = Completer<void>();
     state.value = LocalServerState.starting;
     try {
+      // On a phone another's doesn't answer this app, and mustn't be told
+      // its key. Asking a port nobody has takes Windows two seconds to refuse.
+      final there =
+          !_phone &&
+          !await _isFree(address.port) &&
+          await _answers(address, const Duration(seconds: 1));
+      if (turn != _turn) return;
+      if (there) {
+        _moved = null;
+      } else {
+        await _place(address);
+      }
+      placing.complete();
       final kept =
           data ??
           Directory(
             p.join((await getApplicationSupportDirectory()).path, 'server'),
           );
-      // Asking a port nobody has takes Windows two seconds to refuse.
-      if (!await _isFree(address.port)) {
-        if (await _answers(address, const Duration(seconds: 2))) {
-          if (turn != _turn) return;
-          logI('[Server] one is already on at $address');
-          state.value = LocalServerState.running;
-          _watch(turn, address, kept);
-          return;
-        }
-        // The one of the launch before, closing.
-        for (var i = 0; i < 20 && !await _isFree(address.port); i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 250));
-        }
-      }
       if (turn != _turn) return;
+      if (there) {
+        logI('[Server] one is already on at $address');
+        state.value = LocalServerState.running;
+        _watch(turn, address, kept);
+        return;
+      }
       await _launch(turn, address, kept, 1);
     } catch (e) {
       logE('[Server] $e');
       if (turn == _turn) state.value = LocalServerState.failed;
     } finally {
+      if (!placing.isCompleted) placing.complete();
+      if (_placing == placing) _placing = null;
       starting.complete();
       if (_starting == starting) _starting = null;
     }
+  }
+
+  /// Where it goes: the port of [address], or if something else has it, one
+  /// of the next (the same ones every time), or any.
+  Future<Uri> _place(Uri address) async {
+    final asked = address.port;
+    for (final port in {
+      ?_moved?.at, // where it was: what was asked of it is still right
+      for (var i = 0; i < 10; i++) asked + i,
+    }) {
+      if (port <= 65535 && await _isFree(port)) return _placeAt(address, port);
+    }
+    final any = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = any.port;
+    await any.close();
+    return _placeAt(address, port);
+  }
+
+  Uri _placeAt(Uri address, int port) {
+    if (port == address.port) {
+      _moved = null;
+      return address;
+    }
+    if (_moved?.at != port) {
+      logI('[Server] port ${address.port} is taken: it goes to $port');
+    }
+    _moved = (asked: address.port, at: port);
+    return address.replace(port: port);
   }
 
   /// [api] is the server in use from now on: starts this one if it's this
@@ -262,13 +318,11 @@ class LocalServer {
     }
   }
 
-  Future<void> _launch(
-    int turn,
-    Uri address,
-    Directory kept,
-    int attempt,
-  ) async {
+  /// [asked]: the address it's for, not where it ends up.
+  Future<void> _launch(int turn, Uri asked, Directory kept, int attempt) async {
     final files = await _files(kept);
+    if (turn != _turn) return;
+    final address = await _place(asked);
     if (turn != _turn) return;
     final since = Stopwatch()..start();
     final process = await _run(files.python, [
@@ -289,7 +343,7 @@ class LocalServer {
       process.exitCode.then((code) {
         closed = true;
         if (turn != _turn) return;
-        _onClosed(turn, address, kept, attempt, code, since.elapsed);
+        _onClosed(turn, asked, kept, attempt, code, since.elapsed);
       }),
     );
     while (!closed && turn == _turn && since.elapsed < giveUpAfter) {
@@ -353,7 +407,8 @@ class LocalServer {
             headers: {if (key != null) 'authorization': 'Bearer $key'},
           )
           .timeout(wait);
-      return answer.statusCode == 200;
+      // Not any program that answers there.
+      return answer.statusCode == 200 && answer.body.contains('yt_dlp_version');
     } catch (_) {
       return false;
     }

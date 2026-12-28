@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 const _api = 'http://localhost:43817';
+const _health = '{"status":"ok","yt_dlp_version":"2026.12.12"}';
 
 /// The app's end of it: closing it closes the server.
 class _Stdin implements IOSink {
@@ -64,7 +65,7 @@ void main() {
     isFree: (port) async => !on,
     client: MockClient((r) async {
       if (!on) throw const SocketException('off');
-      return http.Response('{}', 200);
+      return http.Response(_health, 200);
     }),
     phone: false,
     run: (program, arguments, environment) async {
@@ -183,7 +184,7 @@ void main() {
       client: MockClient((r) async {
         if (!on) throw const SocketException('off');
         keys.add(r.headers['authorization']);
-        return http.Response('{}', 200);
+        return http.Response(_health, 200);
       }),
       run: (program, arguments, environment) async {
         runs.add([program, ...arguments]);
@@ -234,6 +235,120 @@ void main() {
       await api.get(Uri.parse('$_api/search'));
       await api.get(Uri.parse('https://lrclib.net/api/get'));
       expect(sent, ['Bearer $key', null]);
+    });
+  });
+
+  group('its port taken by something else', () {
+    late Set<int> taken;
+    late List<Uri> asked;
+    late Set<String?> keys;
+
+    /// [theirs]: what answers at the port taken (null: nothing does).
+    LocalServer among({String? theirs, bool phone = false}) {
+      late LocalServer s;
+      return s = LocalServer(
+        folder: folder,
+        data: Directory(p.join(folder.path, 'data')),
+        retryAfter: const Duration(milliseconds: 10),
+        phone: phone,
+        isFree: (port) async => !taken.contains(port),
+        client: MockClient((r) async {
+          asked.add(r.url);
+          final own = runs.isNotEmpty && runs.last.contains('${r.url.port}');
+          if (own) return http.Response(_health, 200);
+          keys.add(r.headers['authorization']);
+          if (theirs == null) throw const SocketException('silent');
+          return http.Response(theirs, 200);
+        }),
+        run: (program, arguments, environment) async {
+          // What's asked of it from here on goes to the right one.
+          expect(s.reached(_api), endsWith(':${arguments[4]}'));
+          runs.add([program, ...arguments]);
+          final one = _Process();
+          processes.add(one);
+          return one;
+        },
+      );
+    }
+
+    setUp(() {
+      taken = {43817, 43818};
+      asked = [];
+      keys = {};
+    });
+
+    for (final (what, theirs) in [
+      ('silent', null),
+      ('that answers like a server', '<html>ok</html>'),
+    ]) {
+      test('a program $what: it goes to the next free one', () async {
+        final s = among(theirs: theirs);
+        expect(s.reached(_api), _api);
+        await s.start(_api);
+        expect(s.state.value, LocalServerState.running);
+        expect(runs.single, contains('43819'));
+        expect(s.reached(_api), 'http://localhost:43819');
+        // Another server's address is left as it is.
+        const pc = 'http://192.168.1.20:43817';
+        expect(s.reached(pc), pc);
+        // Tried again from Settings, with the address it's at now.
+        await s.use(s.reached(_api));
+        expect(runs, hasLength(1));
+      });
+    }
+
+    test(
+      'known before it has started: addresses made then are right',
+      () async {
+        final s = among();
+        final started = s.start(_api);
+        await s.placing;
+        expect(runs, isEmpty);
+        expect(s.reached(_api), 'http://localhost:43819');
+        await started;
+        expect((s.placing, s.starting), (null, null));
+      },
+    );
+
+    test('starting again, it stays where it was', () async {
+      final s = among();
+      await s.start(_api);
+      taken.remove(43817); // the other program closed
+      processes.last.close(1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect((runs.length, runs.last.contains('43819')), (2, true));
+      expect(s.state.value, LocalServerState.running);
+      // Stopped, and started some other day: its own.
+      await s.stop();
+      taken.add(43819);
+      await s.start(s.reached(_api));
+      expect(runs.last, contains('43817'));
+      expect(s.reached(_api), _api);
+    });
+
+    test('all the next ones taken: any', () async {
+      taken = {for (var i = 0; i < 10; i++) 43817 + i};
+      final s = among();
+      await s.start(_api);
+      expect(s.state.value, LocalServerState.running);
+      expect(taken, isNot(contains(Uri.parse(s.reached(_api)).port)));
+    });
+
+    test('a phone tells its key to nobody else', () async {
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('burbeat/server'),
+            (call) async => call.method == 'has'
+                ? true
+                : {'folder': '${folder.path}/files', 'programs': '/libs'},
+          );
+      final s = among(theirs: _health, phone: true);
+      await s.look();
+      await s.start(_api);
+      expect(s.state.value, LocalServerState.running);
+      expect(asked.map((u) => u.port).toSet(), {43819});
+      expect(keys, isEmpty);
+      expect(s.keyFor(s.reached(_api)), isNotNull);
     });
   });
 

@@ -336,7 +336,11 @@ class SettingsService {
   bool ownServer = false;
 
   /// Where the music comes from: searching, streaming, downloading, lyrics.
-  String get apiUrl => ownServer ? AppConfig.ownUrl : _typedServer;
+  /// The app's own server may be at another port than its address says.
+  String get apiUrl => LocalServer.instance.reached(serverAddress);
+
+  /// The address of that server, as the user knows it.
+  String get serverAddress => ownServer ? AppConfig.ownUrl : _typedServer;
 
   /// The PC the library is shared with, for syncing and remote control.
   /// Without a server of its own, the same one. Null: none was given.

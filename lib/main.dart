@@ -88,6 +88,7 @@ Future<void> main() async {
   await LocalServer.instance.look();
   settings.ownServer = Platform.isAndroid && LocalServer.instance.comesWithApp;
   unawaited(LocalServer.instance.start(settings.apiUrl));
+  await LocalServer.instance.placing; // the addresses made from here on
   AppWindow.instance.remember(settings);
 
   final downloadService = await _initDownloadService(settings);

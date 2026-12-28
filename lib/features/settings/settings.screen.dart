@@ -558,7 +558,7 @@ class _ServerRowState extends State<_ServerRow> {
   }
 
   void _startEdit() {
-    _ctrl = TextEditingController(text: _settings.apiUrl);
+    _ctrl = TextEditingController(text: _settings.serverAddress);
     setState(() => _editing = true);
   }
 

@@ -44,7 +44,10 @@ class _FakeSettings extends Fake implements SettingsService {
   String typed = 'http://localhost:43817';
 
   @override
-  String get apiUrl => ownServer ? 'http://127.0.0.1:43817' : typed;
+  String get apiUrl => serverAddress;
+
+  @override
+  String get serverAddress => ownServer ? 'http://127.0.0.1:43817' : typed;
 
   @override
   String? language;
