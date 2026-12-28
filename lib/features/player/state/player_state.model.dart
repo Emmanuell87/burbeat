@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:burbeat/features/queue/state/queue_state.model.dart';
+import 'package:burbeat/features/player/state/seek_hold.dart';
 import 'package:burbeat/features/remote/state/remote_echo.dart';
 import 'package:burbeat/features/remote/state/remote_target.dart';
 
@@ -146,7 +147,7 @@ class PlayerStateModel extends ChangeNotifier {
 
   Future<void> seek(Duration to) async {
     final r = _remote;
-    if (r == null) return player.seek(_within(to));
+    if (r == null) return _jump(_within(to));
     _echo.seeked(to, playing: isPlaying);
     _remoteAt(to);
     notifyListeners();
@@ -301,11 +302,29 @@ class PlayerStateModel extends ChangeNotifier {
     if (AppWindow.instance.showsPlayer) _showPosition();
   }
 
+  final _seekHold = SeekHold();
+
+  /// Moves the song playing here to [to]. Shown at once: the player's
+  /// reports take a moment to agree (see [SeekHold]).
+  Future<void> _jump(Duration to) {
+    if (_opened) {
+      _seekHold.seeked(to);
+      position = to;
+      _pendingPositionNotify?.cancel();
+      if (_appVisible) _showPosition();
+    }
+    return player.seek(to);
+  }
+
+  /// As if the player had said the song is at [pos].
+  @visibleForTesting
+  void reportPosition(Duration pos) => _onPosition(pos);
+
   void _onPosition(Duration pos) {
     // While a song opens, what comes is still the one before (a last word
     // of it, always, if it was paused): not this one sounding.
     if (_remote != null || !_opened) return;
-    position = pos;
+    position = _seekHold.shown(pos);
     if (_awaitingAudio && pos > Duration.zero) {
       _awaitingAudio = false;
       _setLoading(false);
@@ -438,6 +457,7 @@ class PlayerStateModel extends ChangeNotifier {
     _completedSub = player.stream.completed.listen((completed) async {
       logI('[PlayerState] listen completed: $completed');
       if (!completed || _remote != null) return;
+      _seekHold.clear(); // it may start over from the beginning
 
       // Gapless: mpv went on to the next song by itself; the queue moves
       // on without opening it again.
@@ -582,13 +602,13 @@ class PlayerStateModel extends ChangeNotifier {
     final (_, end) = _endsOf(trackId);
     // Already past where it stops: back to it first (see [_within]).
     final inside = _within(position);
-    if (inside < position) unawaited(player.seek(inside));
+    if (inside < position) unawaited(_jump(inside));
     _setOption('end', end); // mpv takes a new end for the file playing too
     final ends = soundEndsFor?.call(trackId);
     if (ends == null || ends.start <= 0) return;
     final start = Duration(milliseconds: (ends.start * 1000).round());
     if (duration > Duration.zero && position < start - _quietMargin) {
-      unawaited(player.seek(start));
+      unawaited(_jump(start));
     }
   }
 
@@ -1038,6 +1058,7 @@ class PlayerStateModel extends ChangeNotifier {
   /// this, [duration] keeps the old track's value until the new file is
   /// parsed, and readers can't tell which track it belongs to.
   void _resetTiming() {
+    _seekHold.clear();
     position = Duration.zero;
     duration = Duration.zero;
   }
