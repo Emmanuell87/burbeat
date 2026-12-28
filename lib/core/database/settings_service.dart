@@ -405,6 +405,28 @@ class SettingsService {
 
   Future<void> setQueueSnapshot(String? json) => _put(_kQueueSnapshot, json);
 
+  // ── New versions ────────────────────────────────────────────────────────
+
+  static const _kLatestVersion = 'version.latest';
+  static const _kVersionLookedAt = 'version.lookedAt';
+  static const _kDismissedVersion = 'version.dismissed';
+
+  /// The last version of the app published, as last seen (null: none).
+  String? get latestVersion => _string(_kLatestVersion);
+  Future<void> setLatestVersion(String? v) => _put(_kLatestVersion, v);
+
+  /// When that was looked up.
+  DateTime? get versionLookedAt => switch (_int(_kVersionLookedAt)) {
+    final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+    null => null,
+  };
+  Future<void> setVersionLookedAt(DateTime at) =>
+      _put(_kVersionLookedAt, at.millisecondsSinceEpoch);
+
+  /// The version whose notice the user closed.
+  String? get dismissedVersion => _string(_kDismissedVersion);
+  Future<void> setDismissedVersion(String? v) => _put(_kDismissedVersion, v);
+
   // ── Library backup ──────────────────────────────────────────────────────
 
   static const _kPendingRestore = 'backup.pendingRestore';

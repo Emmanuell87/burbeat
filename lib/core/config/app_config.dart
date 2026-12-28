@@ -23,6 +23,10 @@ class AppConfig {
     defaultValue: true,
   );
 
+  /// Whether the app says when a new version is out. Only in the builds for
+  /// other people: one made from the source is updated from the source.
+  static const bool newVersions = bool.fromEnvironment('NEW_VERSIONS');
+
   /// The server's address from what was typed: an address alone
   /// ("192.168.1.20") gets the rest. Null: it isn't one.
   static String? serverUrl(String typed) {

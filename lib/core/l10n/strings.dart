@@ -397,6 +397,9 @@ class Strings {
   String get mobileData => 'Mobile data';
   String get history => 'History';
   String get version => 'Version';
+  String versionOut(String version) => 'Burbeat $version is out';
+  String youHaveVersion(String version) => 'You have $version';
+  String couldntOpenPage(String page) => "Couldn't open $page";
   String get licenses => 'Licenses';
   String get licensesAbout => 'The software this app is made with';
   String get radioAfterSearch => 'Radio after a search';

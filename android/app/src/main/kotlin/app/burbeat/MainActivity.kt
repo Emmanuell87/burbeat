@@ -8,7 +8,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         NetworkWatch(applicationContext).attach(flutterEngine.dartExecutor.binaryMessenger)
         StorageInfo.attach(flutterEngine.dartExecutor.binaryMessenger)
-        DeviceInfo.attach(flutterEngine.dartExecutor.binaryMessenger)
+        DeviceInfo.attach(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         ServerFiles(applicationContext).attach(flutterEngine.dartExecutor.binaryMessenger)
     }
 }

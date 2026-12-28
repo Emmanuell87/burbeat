@@ -26,7 +26,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from build_shared import NO_SHARING, checkout, letter_for, personal
+from build_shared import NEW_VERSIONS, NO_SHARING, checkout, letter_for, personal
 
 APP_ID = "app.burbeat"
 APK = Path("build/app/outputs/flutter-apk/app-release.apk")
@@ -58,7 +58,7 @@ def build(work: Path, letter: str, abi: str, key: Path | None) -> None:
     try:
         subprocess.run(
             ["flutter.bat", "build", "apk", "--release",
-             "--target-platform", PLATFORMS[abi], NO_SHARING],
+             "--target-platform", PLATFORMS[abi], NO_SHARING, NEW_VERSIONS],
             cwd=f"{letter}/source", check=True,
         )  # fmt: skip
     finally:

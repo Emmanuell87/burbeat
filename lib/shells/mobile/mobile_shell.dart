@@ -6,6 +6,7 @@ import '../../app/navigation/app_navigator.dart';
 import '../../app/navigation/current_place.dart';
 import '../../core/theme/custom_colors.dart';
 import '../../features/handoff/widgets/handoff_card.dart';
+import '../../features/updates/widgets/new_version_card.dart';
 import '../../features/downloads/state/song_downloads.dart';
 import '../../features/player/state/player_state.model.dart';
 import '../../features/playlists/state/playlists_model.dart';
@@ -245,6 +246,7 @@ class _MobileShellState extends State<MobileShell> {
                               children: [
                                 // Another device's music, to continue here.
                                 const HandoffCard(),
+                                const NewVersionCard(),
                                 if (showMini)
                                   PeekingCharacter(
                                     child: MiniPlayer(onOpen: _openPlayer),

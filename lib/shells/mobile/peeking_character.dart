@@ -7,6 +7,7 @@ import '../../core/ui/character.dart';
 import '../../core/ui/character_life.dart';
 import '../../features/handoff/state/handoff.dart';
 import '../../features/player/state/player_state.model.dart';
+import '../../features/updates/state/new_version.dart';
 
 /// The app's character peeking over the mini player ([child]), holding on to
 /// its edge: it moves while music plays, sleeps paused and hops a little when
@@ -75,8 +76,11 @@ class _PeekingCharacterState extends State<PeekingCharacter>
         .select<PlayerStateModel, (bool, bool, String?)>(
           (p) => (p.isPlaying, p.isMinimized, p.id),
         );
-    // Another device's music is offered right there: out of its way.
-    final away = context.select<Handoff?, bool>((h) => h?.offer != null);
+    // Another device's music, or a new version, is offered right there: out
+    // of its way.
+    final offered = context.select<Handoff?, bool>((h) => h?.offer != null);
+    final told = context.select<NewVersion?, bool>((v) => v?.notice != null);
+    final away = offered || told;
     final still = MediaQuery.disableAnimationsOf(context);
     if (song != _song) {
       if (_song != null && song != null && minimized && !still) {

@@ -18,6 +18,7 @@ import 'package:burbeat/features/playlists/state/playlists_model.dart';
 import 'package:burbeat/features/player/models/repeat_mode.dart';
 import 'package:burbeat/features/queue/state/queue_state.model.dart';
 import 'package:burbeat/features/search/state/search_model.dart';
+import 'package:burbeat/features/updates/state/new_version.dart';
 import 'package:burbeat/shells/desktop/desktop_shell.dart';
 import 'package:burbeat/shells/mobile/mobile_shell.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
@@ -240,6 +241,7 @@ class PhoneShell {
     bool playerOpen = false,
     bool playing = false,
     bool desktop = false,
+    NewVersion? newVersion,
   }) async {
     if (desktop) {
       tester.view.devicePixelRatio = 1;
@@ -275,6 +277,7 @@ class PhoneShell {
           ChangeNotifierProvider(
             create: (_) => SongDownloads(_NoApi(), library),
           ),
+          ChangeNotifierProvider<NewVersion?>.value(value: newVersion),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,

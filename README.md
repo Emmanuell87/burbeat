@@ -47,6 +47,11 @@ you ask for a translation, the server sends the lyrics to Google Translate.
 The server inside the app keeps one part of itself up to date:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp). It looks on PyPI twice a day.
 
+The installer and the APK ask GitHub once a day, at most, whether a newer
+Burbeat is out, and say so. The question carries nothing about you (GitHub sees
+the address it comes from, as any website does), and nothing is downloaded by
+itself. A build made from the source doesn't ask.
+
 ## Run it
 
 You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.44

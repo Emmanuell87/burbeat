@@ -19,6 +19,8 @@ import '../sync/state/library_sync.dart';
 import '../sync/widgets/shared_library_rows.dart';
 import '../backup/widgets/library_backup_section.dart';
 import '../downloads/data/download_service.dart';
+import '../updates/state/new_version.dart';
+import '../updates/widgets/new_version_card.dart';
 import 'widgets/playback_settings_rows.dart';
 import 'widgets/settings_row.dart';
 
@@ -636,11 +638,23 @@ class _VersionRowState extends State<_VersionRow> {
 
   @override
   Widget build(BuildContext context) {
+    final available = context.watch<NewVersion?>()?.available;
     return FutureBuilder<PackageInfo>(
       future: _info,
       builder: (context, snapshot) => SettingsRow(
         title: tr.version,
+        subtitle: available == null ? null : tr.versionOut(available),
         trailing: snapshot.data?.version ?? '',
+        trailingWidget: available == null
+            ? null
+            : Text(
+                tr.download,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontSize: AppTextSize.body,
+                ),
+              ),
+        onTap: available == null ? null : () => openNewVersion(context),
       ),
     );
   }

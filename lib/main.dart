@@ -20,6 +20,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'app/navigation/app_navigator.dart';
 import 'app/navigation/current_place.dart';
@@ -57,11 +58,13 @@ import 'features/streaming/stream_songs.dart';
 import 'features/sync/state/library_sync.dart';
 import 'features/handoff/state/handoff.dart';
 import 'features/remote/state/remote_control.dart';
+import 'features/updates/state/new_version.dart';
 import 'features/metrics/data/play_log.dart';
 import 'features/metrics/state/listening_model.dart';
 import 'features/metrics/state/play_tracker.dart';
 import 'core/database/settings_service.dart';
 
+import 'core/config/app_config.dart';
 import 'core/l10n/language.dart';
 import 'core/ui/message_bar.dart';
 import 'core/ui/window_strip.dart';
@@ -355,6 +358,13 @@ Future<void> main() async {
   unawaited(librarySync.start());
   handoff.start();
   remote.start();
+  final newVersion = AppConfig.newVersions
+      ? NewVersion(
+          settings: settings,
+          current: (await PackageInfo.fromPlatform()).version,
+        )
+      : null;
+  newVersion?.start();
 
   runApp(
     MultiProvider(
@@ -381,6 +391,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: librarySync),
         ChangeNotifierProvider<Handoff?>.value(value: handoff),
         ChangeNotifierProvider<RemoteControl?>.value(value: remote),
+        ChangeNotifierProvider<NewVersion?>.value(value: newVersion),
         ChangeNotifierProvider(
           create: (c) =>
               CurrentPlace(c.read<AppNavigator>(), c.read<PlaylistsModel>()),

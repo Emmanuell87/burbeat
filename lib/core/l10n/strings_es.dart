@@ -727,6 +727,12 @@ class StringsEs implements Strings {
   @override
   String get version => 'Versión';
   @override
+  String versionOut(String version) => 'Ya salió Burbeat $version';
+  @override
+  String youHaveVersion(String version) => 'Tienes la $version';
+  @override
+  String couldntOpenPage(String page) => 'No se pudo abrir $page';
+  @override
   String get licenses => 'Licencias';
   @override
   String get licensesAbout => 'El software con el que está hecha la app';

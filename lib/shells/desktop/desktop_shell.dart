@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/models/playlist.dart';
 import '../../features/handoff/widgets/handoff_card.dart';
+import '../../features/updates/widgets/new_version_card.dart';
 import '../../features/search/models/search_result.dart';
 import '../../core/models/song.dart';
 import '../../core/platform/app_window.dart';
@@ -438,7 +439,14 @@ class _DesktopShellState extends State<DesktopShell> {
                                                   constraints: BoxConstraints(
                                                     maxWidth: 560,
                                                   ),
-                                                  child: HandoffCard(),
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      HandoffCard(),
+                                                      NewVersionCard(),
+                                                    ],
+                                                  ),
                                                 ),
                                               ),
                                             ),
