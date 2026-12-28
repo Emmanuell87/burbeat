@@ -32,6 +32,9 @@ class FakePc {
   bool off = false;
   final keys = <String>{};
 
+  /// What the user does while the next answer is on its way.
+  Future<void> Function()? meanwhile;
+
   static String keyOf(String table, Map c) => switch (table) {
     'songs' => c['id'] as String,
     'playlists' => c['uid'] as String,
@@ -94,9 +97,14 @@ class FakePc {
         return json({'device': 'phone', 'key': keys.last});
       case ('POST', '/library/sync'):
         if (!known) return json({'detail': 'not paired'}, 401);
-        return json(
-          sync(jsonDecode(req.body) as Map<String, dynamic>, local: local),
+        final answer = sync(
+          jsonDecode(req.body) as Map<String, dynamic>,
+          local: local,
         );
+        final act = meanwhile;
+        meanwhile = null;
+        await act?.call();
+        return json(answer);
     }
     if (req.method == 'GET' && req.url.path.startsWith('/library/audio/')) {
       final id = req.url.pathSegments.last;
@@ -266,6 +274,101 @@ void main() {
       contains('/library/audio/aaaaaaaaaaa?key='),
     );
     expect(pc.sync.audioUrl('aaaaaaaaaaa'), isNull);
+  });
+
+  group('changed here while the PC answers', () {
+    setUp(() async {
+      await pc.download('song_a', dir.path);
+      await pc.download('song_b', dir.path);
+      await pc.playlists.create('Mix');
+      for (final id in ['song_a', 'song_b']) {
+        await pc.playlists.addSong(pc.playlistId('Mix'), pc.song(id).id!);
+      }
+      await pc.sync.syncNow();
+      final code = await pc.sync.newCode();
+      expect(await phone.sync.pair(code!.code, name: 'Phone'), isNull);
+      await phone.playlists.load();
+    });
+
+    Future<void> settle() async {
+      await phone.sync.syncNow();
+      await pc.sync.syncNow();
+      await phone.sync.syncNow();
+      await phone.library.load();
+      await pc.library.load();
+    }
+
+    Set<String> songs(Device d) => {
+      for (final s in d.library.songs) s.youtubeId,
+    };
+
+    test('a song added is sent', () async {
+      server.meanwhile = () => phone.download('song_c', dir.path);
+      await phone.sync.syncNow();
+      await settle();
+      expect(songs(phone), {'song_a', 'song_b', 'song_c'});
+      expect(songs(pc), {'song_a', 'song_b', 'song_c'});
+    });
+
+    test('a song removed is sent', () async {
+      server.meanwhile = () async =>
+          phone.db.deleteSong(phone.song('song_a').id!);
+      await phone.sync.syncNow();
+      await settle();
+      expect(songs(phone), {'song_b'});
+      expect(songs(pc), {'song_b'});
+    });
+
+    test('a song just sent and removed doesn\'t come back', () async {
+      await phone.download('song_c', dir.path);
+      server.meanwhile = () async =>
+          phone.db.deleteSong(phone.song('song_c').id!);
+      await phone.sync.syncNow();
+      await settle();
+      expect(songs(phone), {'song_a', 'song_b'});
+      expect(songs(pc), {'song_a', 'song_b'});
+    });
+
+    test('a playlist made, renamed and filled is sent', () async {
+      await phone.playlists.create('New');
+      server.meanwhile = () async {
+        final id = phone.playlistId('New');
+        await phone.playlists.editDetails(id, name: 'Newer', description: null);
+        await phone.playlists.addSong(id, phone.song('song_b').id!);
+        await phone.playlists.removeSong(
+          phone.playlistId('Mix'),
+          phone.song('song_a').id!,
+        );
+      };
+      await phone.sync.syncNow();
+      await settle();
+      for (final d in [phone, pc]) {
+        expect(await d.playlist('Newer'), ['song_b']);
+        expect(await d.playlist('Mix'), ['song_b']);
+        expect(d.playlists.playlists.length, 2);
+      }
+    });
+
+    test('with something from the other device in the same answer', () async {
+      await pc.download('song_d', dir.path);
+      await pc.playlists.addSong(pc.playlistId('Mix'), pc.song('song_d').id!);
+      await pc.sync.syncNow();
+      server.meanwhile = () => phone.download('song_c', dir.path);
+      await phone.sync.syncNow();
+      expect(phone.library.has('song_d'), isTrue);
+      await settle();
+      const all = {'song_a', 'song_b', 'song_c', 'song_d'};
+      expect(songs(phone), all);
+      expect(songs(pc), all);
+      expect(await phone.playlist('Mix'), ['song_a', 'song_b', 'song_d']);
+    });
+
+    test('nothing changed: nothing is sent again', () async {
+      await settle();
+      final rev = server.rev;
+      await settle();
+      expect(server.rev, rev);
+    });
   });
 
   test('changes on both, offline, are joined; newest name wins', () async {

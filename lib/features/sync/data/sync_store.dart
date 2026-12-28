@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/database.service.dart';
@@ -54,8 +55,9 @@ class SyncStore {
 
   static bool _shared(String youtubeId) => !youtubeId.startsWith('lcl');
 
-  Future<SyncSnapshot> snapshot() async {
-    final db = await _db.database;
+  Future<SyncSnapshot> snapshot() async => _read(await _db.database);
+
+  static Future<SyncSnapshot> _read(DatabaseExecutor db) async {
     final songs = <String, String>{};
     final files = <String, String>{};
     for (final r in await db.query(
@@ -131,18 +133,25 @@ class SyncStore {
     return out;
   }
 
-  Future<void> saveBase(SyncSnapshot snapshot) async {
-    final db = await _db.database;
-    await db.transaction((txn) async {
-      await txn.delete('sync_base');
-      final batch = txn.batch();
-      snapshot.byKind.forEach((kind, items) {
-        items.forEach((key, value) {
-          batch.insert('sync_base', {'kind': kind, 'key': key, 'value': value});
-        });
+  static Future<void> _saveBase(
+    Transaction txn,
+    Map<String, Map<String, String>> base,
+  ) async {
+    await txn.delete('sync_base');
+    final batch = txn.batch();
+    base.forEach((kind, items) {
+      items.forEach((key, value) {
+        batch.insert('sync_base', {'kind': kind, 'key': key, 'value': value});
       });
-      await batch.commit(noResult: true);
     });
+    await batch.commit(noResult: true);
+  }
+
+  /// Whether something here isn't on the PC yet.
+  Future<bool> hasChanges() async {
+    final here = (await snapshot()).byKind;
+    final last = await base();
+    return here.keys.any((kind) => !mapEquals(here[kind], last[kind]));
   }
 
   /// Forgets what was synced (unpairing): the next pairing sends it all.
@@ -151,18 +160,31 @@ class SyncStore {
     await db.delete('sync_base');
   }
 
-  /// Applies other devices' changes. Returns the files of songs removed
-  /// from the library (to delete), and whether anything changed.
+  /// Applies the PC's answer to [sent]: the other devices' changes, and this
+  /// one's own, which it repeats. What was changed here since then is newer:
+  /// it stays, and is left to be sent the next time. The rest is remembered
+  /// as synced. Returns the files of songs removed from the library (to
+  /// delete), and whether anything changed.
   Future<({List<String> deleteFiles, bool changed})> apply(
-    RemoteChanges changes,
-  ) async {
+    RemoteChanges changes, {
+    required SyncSnapshot sent,
+  }) async {
     final db = await _db.database;
     final deleteFiles = <String>[];
     var changed = false;
     await db.transaction((txn) async {
+      final before = (await _read(txn)).byKind;
+      final newer = {
+        for (final MapEntry(key: kind, value: then) in sent.byKind.entries)
+          kind: {
+            for (final key in {...then.keys, ...before[kind]!.keys})
+              if (then[key] != before[kind]![key]) key,
+          },
+      };
+
       for (final s in changes.songs) {
         final id = s['id'] as String;
-        if (!_shared(id)) continue;
+        if (!_shared(id) || newer['songs']!.contains(id)) continue;
         final rows = await txn.query(
           'songs',
           columns: [
@@ -219,6 +241,7 @@ class SyncStore {
 
       for (final p in changes.playlists) {
         final uid = p['uid'] as String;
+        if (newer['playlists']!.contains(uid)) continue;
         if (p['removed'] == true) {
           changed |=
               await txn.delete(
@@ -252,6 +275,9 @@ class SyncStore {
 
       final touched = <int>{};
       for (final e in changes.entries) {
+        if (newer['entries']!.contains('${e['playlist']}|${e['song']}')) {
+          continue;
+        }
         final pl = await txn.query(
           'playlists',
           columns: ['id'],
@@ -316,6 +342,15 @@ class SyncStore {
         }
         await batch.commit(noResult: true);
       }
+
+      final base = (await _read(txn)).byKind;
+      for (final MapEntry(key: kind, value: keys) in newer.entries) {
+        for (final key in keys) {
+          // Remembered as it isn't: there if it was removed, else missing.
+          if (base[kind]!.remove(key) == null) base[kind]![key] = '';
+        }
+      }
+      await _saveBase(txn, base);
     });
     return (deleteFiles: deleteFiles, changed: changed);
   }

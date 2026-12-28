@@ -566,16 +566,17 @@ class LibrarySync extends ChangeNotifier {
       songs: rows('songs'),
       playlists: rows('playlists'),
       entries: rows('entries'),
-    ));
+    ), sent: here);
     for (final path in result.deleteFiles) {
       await _store.deleteUnusedFile(path);
     }
-    await _store.saveBase(await _store.snapshot());
     await _settings.setSyncRev((json['rev'] as num).toInt());
     _onPc = {for (final id in json['on_pc'] as List? ?? const []) id as String};
     _lastSync = _clock();
     _error = null;
     if (result.changed) await _reload();
+    // Changed here meanwhile: it goes soon, not in a few minutes.
+    if (await _store.hasChanges()) _changedHere();
     unawaited(_fillCovers());
   }
 
