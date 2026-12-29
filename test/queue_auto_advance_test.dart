@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Auto-advance tests, run against the real player (media_kit / libmpv) with
 // generated silent audio files.
 //

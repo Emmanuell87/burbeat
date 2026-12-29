@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:flutter/widgets.dart';
 
 import '../database/settings_service.dart';

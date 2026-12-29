@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import '../../../core/l10n/language.dart';
 
 /// The sleep timer's choices, the same on every layout: after a time, or

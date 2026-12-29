@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 #include "dart_worker_timeout.h"
 
 #ifdef _DEBUG

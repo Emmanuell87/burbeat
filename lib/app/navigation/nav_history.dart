@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Browser-style back/forward history of the places visited in the app.
 ///
 /// Going somewhere new drops the forward entries, like a browser. Places are

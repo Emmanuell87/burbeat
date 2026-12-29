@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Formats a [Duration] as `m:ss` or `h:mm:ss` (no leading zero for hours).
 String formatTimestamp(Duration d) {
   final h = d.inHours;

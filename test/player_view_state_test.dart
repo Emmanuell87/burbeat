@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Which queue actions expand the player view. Changing tracks (next /
 // previous, media keys, auto-advance) must keep the view as it is; picking a
 // song from a list expands it only when nothing was loaded yet.

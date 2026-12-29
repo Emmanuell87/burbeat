@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/core/platform/app_window.dart';
 import 'package:burbeat/core/theme/app_theme.dart';
 import 'package:burbeat/features/player/models/repeat_mode.dart';

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Where the bubble (desktop) goes: the edge it sticks to, and its place
 // there, right against it or partly off the screen.
 

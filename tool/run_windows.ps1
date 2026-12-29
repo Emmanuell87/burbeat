@@ -1,3 +1,6 @@
+# Copyright (C) 2025-2026 Emmanuell87
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Runs the app on Windows like `flutter run -d windows`, but keeps the flutter
 # tool's connection to the app: its Dart VM keeps idle worker threads alive.
 #

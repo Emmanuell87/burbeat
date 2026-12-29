@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Draws the app's icons, with the same character as the app, over the ones
 // in the project (Windows and Android):
 //

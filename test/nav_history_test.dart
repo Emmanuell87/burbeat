@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/app/navigation/nav_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 

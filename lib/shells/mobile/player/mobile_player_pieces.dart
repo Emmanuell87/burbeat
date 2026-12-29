@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 part of 'mobile_player_page.dart';
 
 // The player's pieces: top bar, artwork, titles and the row under them.

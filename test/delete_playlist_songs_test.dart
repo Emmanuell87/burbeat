@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Deleting a playlist with its songs: only if ticked, and only the songs no
 // other playlist has. And several songs deleted at once with one of them
 // playing: the player goes to one that stays and the files go (with the real

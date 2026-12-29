@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Drag-to-reorder in the queue panel, using the same list widget and row tile
 // as the Up Next / Next-from sections.
 

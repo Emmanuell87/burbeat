@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Race-condition tests for track durations, run against the real player
 // (media_kit / libmpv) with generated audio files of known length.
 //

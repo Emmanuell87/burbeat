@@ -1,3 +1,6 @@
+# Copyright (C) 2025-2026 Emmanuell87
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Builds the Windows app to give to other people: with its server inside,
 and nothing of this PC in it.
 

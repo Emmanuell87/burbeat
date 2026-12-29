@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A phone with its own server, leaving home while it plays the PC's songs:
 // whatever goes silent on the way, the next one ends up sounding by itself.
 // With the real player (media_kit / libmpv) and the real relay.

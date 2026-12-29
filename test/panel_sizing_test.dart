@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/shells/desktop/panel_sizing.dart';
 import 'package:burbeat/shells/desktop/resize_handle.dart';
 import 'package:flutter/material.dart';

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'dart:convert';
 import 'package:burbeat/core/models/song.dart';
 import 'package:burbeat/core/database/settings_service.dart';

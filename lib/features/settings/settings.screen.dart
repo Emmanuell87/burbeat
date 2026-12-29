@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -687,6 +690,10 @@ class _LicensesRow extends StatelessWidget {
           context: context,
           applicationName: info.appName,
           applicationVersion: info.version,
+          applicationLegalese:
+              'Copyright (C) 2025-2026 Emmanuell87\n'
+              '${tr.ownLicense}\n'
+              'https://github.com/Emmanuell87/burbeat',
         );
       },
     );

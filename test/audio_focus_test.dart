@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:audio_session/audio_session.dart';
 import 'package:burbeat/features/player/data/audio/audio_focus.dart';
 import 'package:flutter_test/flutter_test.dart';

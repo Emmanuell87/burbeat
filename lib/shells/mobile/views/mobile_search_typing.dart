@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 part of 'mobile_search_view.dart';
 
 /// Typing a search: the field on top; under it the recent searches while

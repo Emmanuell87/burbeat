@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The app closed with a song past where its sound stops (skip silence
 // came later, or the slider was dragged there), and opens again: the screen
 // and the player must hold the same song. It used to show the song while

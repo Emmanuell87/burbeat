@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 part of 'mobile_library_view.dart';
 
 // The Playlists chip of Library: its bar and the grid of covers.

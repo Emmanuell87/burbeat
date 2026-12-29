@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Gapless: the next song waits in the player, so one goes into the next
 // with no gap, each at its own gain, start and end; the queue follows. With
 // the real player (media_kit / libmpv).

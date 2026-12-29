@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The server that comes with the app: started when there's one and none is
 // on, waited for, and started again if it closes.
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The real player (media_kit / libmpv) takes the options set on every
 // platform: a name this mpv doesn't know would only print an error.
 

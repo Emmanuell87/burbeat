@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The notice that a newer Burbeat is out: when GitHub is asked, what counts
 // as newer, and how it's shown and closed.
 

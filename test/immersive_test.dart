@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The player open on the whole screen (desktop): without touching anything
 // its controls hide, and the artwork doesn't move.
 

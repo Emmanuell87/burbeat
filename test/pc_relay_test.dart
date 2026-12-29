@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The PC's songs on their way to the player: one download for what sounds
 // and the copy that stays, and none left behind when it's skipped.
 

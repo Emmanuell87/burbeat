@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'strings.dart';
 
 /// The app's texts in Spanish.
@@ -736,6 +739,10 @@ class StringsEs implements Strings {
   String get licenses => 'Licencias';
   @override
   String get licensesAbout => 'El software con el que está hecha la app';
+  @override
+  String get ownLicense =>
+      'Software libre bajo la Licencia Pública General de GNU, versión 3. '
+      'No tiene ninguna garantía.';
   @override
   String get radioAfterSearch => 'Radio tras una búsqueda';
   @override

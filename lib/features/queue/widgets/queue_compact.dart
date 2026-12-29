@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:flutter/widgets.dart';
 
 /// The queue a size smaller, for where there's little height (the phone

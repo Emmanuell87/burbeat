@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // In the bubble nothing shows the position, so nothing is told of it (it
 // redrew the hidden full window 5 times a second); out of it, it shows at
 // once. With the real player (media_kit / libmpv).

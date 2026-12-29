@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'dart:ui' show Tristate;
 
 import 'package:burbeat/core/platform/form_factor.dart';

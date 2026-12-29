@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // After a jump in the song (a lyrics line tapped, the slider), what shows is
 // where the user asked for, not what the player reports on the way there.
 

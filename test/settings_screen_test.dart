@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/app/navigation/app_navigator.dart';
 import 'package:burbeat/core/database/settings_service.dart';
 import 'package:burbeat/core/platform/form_factor.dart';
@@ -277,6 +280,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LicensePage), findsOneWidget);
     expect(find.text('Burbeat'), findsWidgets);
+    // Whose it is, under what license, and where its source code is.
+    expect(find.textContaining('(C) 2025-2026 Emmanuell87'), findsOneWidget);
+    expect(find.textContaining('General Public License'), findsOneWidget);
+    expect(find.textContaining('com/Emmanuell87/burbeat'), findsOneWidget);
   });
 
   testWidgets('desktop, wide: the list and the page open side by side, '

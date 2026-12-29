@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/features/player/state/artwork_panel.model.dart';
 import 'package:burbeat/features/player/widgets/player_view/parts/player_top_bar.dart';
 import 'package:flutter/material.dart';

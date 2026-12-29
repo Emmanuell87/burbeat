@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/app/navigation/app_navigator.dart';
 import 'package:burbeat/features/library/widgets/song_tile.dart';
 import 'package:burbeat/shells/mobile/mini_player.dart';

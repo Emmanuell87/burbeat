@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The character over the phone's mini player: it moves only while music
 // plays and it can be seen.
 

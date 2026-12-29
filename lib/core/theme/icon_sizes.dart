@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Every icon size in the app, named by the icon's role. Change a value here
 /// and all icons with that role follow.
 ///

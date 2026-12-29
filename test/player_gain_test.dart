@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // "Normalize volume" in the real player (media_kit / libmpv): each song
 // opens with its gain, and that's what comes out. mpv writes its output to
 // a WAV file (ao=pcm, as fast as it can) and ffmpeg measures it.

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/core/database/settings_service.dart';
 import 'package:burbeat/features/queue/state/queue_panel.model.dart';
 import 'package:burbeat/shells/desktop/desktop_panels.dart';

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Where the lyrics come from, in order: YouTube Music timed, LRCLIB timed,
 // then plain (LRCLIB's, else YouTube Music's). What's found is kept.
 

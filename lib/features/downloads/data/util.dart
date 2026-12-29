@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Simple helpers intentionally kept tiny and dependency‑free.
 final _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// After a jump in the song, keeps the position shown where the user asked
 /// for until the song gets there.
 ///

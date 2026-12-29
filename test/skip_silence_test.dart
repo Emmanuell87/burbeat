@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The silence at a song's ends is skipped: it starts where its sound does
 // and is over where it stops, so the next one plays. With the real player
 // (media_kit / libmpv).

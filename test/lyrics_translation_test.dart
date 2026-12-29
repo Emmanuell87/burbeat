@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The lyrics' translation: asked for once per song, kept with the lyrics,
 // and never shown over other lines.
 

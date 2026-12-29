@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Debug helpers for hot restart; see lib/features/player/data/audio/mpv_hot_restart_guard.dart.
 
 #include "mpv_hot_restart.h"

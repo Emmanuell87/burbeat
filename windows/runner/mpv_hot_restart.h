@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 #ifndef RUNNER_MPV_HOT_RESTART_H_
 #define RUNNER_MPV_HOT_RESTART_H_
 

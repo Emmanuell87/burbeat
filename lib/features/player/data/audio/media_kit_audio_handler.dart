@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:burbeat/features/player/state/player_state.model.dart';

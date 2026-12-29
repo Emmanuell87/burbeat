@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The player tests used to crash now and then as they started: media_kit
 // (debug only) keeps a memory address in a temp file named after the process
 // id, Windows gives those out again, and the address of a process long gone

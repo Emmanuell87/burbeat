@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui' show Offset, Rect;

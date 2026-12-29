@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// Every text of the app, in English. [StringsEs] has them in Spanish: a
 /// text missing there doesn't compile. Used through `tr` (language.dart).
 class Strings {
@@ -402,6 +405,11 @@ class Strings {
   String couldntOpenPage(String page) => "Couldn't open $page";
   String get licenses => 'Licenses';
   String get licensesAbout => 'The software this app is made with';
+
+  /// Under the app's name, on the licenses page.
+  String get ownLicense =>
+      'Free software under the GNU General Public License, version 3. '
+      'It comes with no warranty.';
   String get radioAfterSearch => 'Radio after a search';
   String get radioAfterSearchAbout => 'Similar songs follow the one you pick';
   String get keepPlaying => 'Keep playing';

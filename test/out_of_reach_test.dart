@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Songs that need the PC while it isn't answering (Tailscale off on the
 // phone): not opened when picked, skipped on the way forward, and one that
 // gives no sound in a few seconds is skipped once the PC is found out of

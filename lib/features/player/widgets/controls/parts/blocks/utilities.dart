@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 part of '../../player_controls.widget.dart';
 
 /// Hit area of the timer, lyrics and queue buttons: tighter than the

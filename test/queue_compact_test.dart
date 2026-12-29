@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/core/models/song.dart';
 import 'package:burbeat/features/queue/widgets/queue_item_tile.widget.dart';
 import 'package:flutter/material.dart';

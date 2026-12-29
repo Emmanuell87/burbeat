@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/shells/mobile/player/mobile_lyrics_page.dart';
 import 'package:burbeat/shells/mobile/player/mobile_player_page.dart';
 import 'package:flutter/material.dart';

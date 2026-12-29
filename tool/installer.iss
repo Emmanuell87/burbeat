@@ -1,4 +1,7 @@
-﻿; The Windows installer (Inno Setup 7). tool/build_shared.py runs it with
+﻿; Copyright (C) 2025-2026 Emmanuell87
+; SPDX-License-Identifier: GPL-3.0-only
+
+; The Windows installer (Inno Setup 7). tool/build_shared.py runs it with
 ; the app's folder, its version and where to leave the result.
 ;
 ; For the current user only: no administrator. Updating never touches the

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 part of '../player_controls.widget.dart';
 
 /// Floating time shown above the progress track while hovering it, styled

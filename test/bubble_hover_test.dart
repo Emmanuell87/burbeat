@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The bubble (desktop) with the mouse: resting on it, or a click, shows the
 // miniplayer beside it, until the mouse leaves; the bubble doesn't move.
 // A window and a mouse made up, behind the plugins' channels.

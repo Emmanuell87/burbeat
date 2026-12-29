@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 #ifndef RUNNER_TITLE_STRIP_H_
 #define RUNNER_TITLE_STRIP_H_
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Restoring the last session at launch (the app shows nothing until it's
 // done): with the real player (media_kit / libmpv).
 //

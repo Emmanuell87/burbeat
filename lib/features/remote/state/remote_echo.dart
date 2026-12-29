@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// What the remote just did (a seek, play or pause), kept over what the
 /// device controlled reports until it says the same: a report it sent
 /// before the order got there would put the bar back for a moment.

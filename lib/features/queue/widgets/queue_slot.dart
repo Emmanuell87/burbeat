@@ -1,3 +1,6 @@
+// Copyright (C) 2025-2026 Emmanuell87
+// SPDX-License-Identifier: GPL-3.0-only
+
 import 'package:burbeat/core/models/song.dart';
 
 /// Stable-identity wrapper around a [Song] for use as the item type in
