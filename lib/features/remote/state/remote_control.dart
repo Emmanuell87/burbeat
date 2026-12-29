@@ -262,6 +262,7 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
       );
     }
     final id = song['id'] as String;
+    if (_queue.isAheadOf(id)) return; // said before the tap here got there
     final mine = _queue.current?.youtubeId == id ? _queue.current : null;
     final volume = state['volume'];
     _player.showRemote(
@@ -415,7 +416,29 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
     });
   }
 
+  Timer? _again;
+
+  /// The queue shown changed here before the device controlled says so. If
+  /// it doesn't do it (the order was lost, or refused there), what it last
+  /// said shows again.
+  void _changedHere() {
+    _lastQueueKey = null;
+    _again?.cancel();
+    _again = Timer(
+      QueueStateModel.editWindow + const Duration(milliseconds: 200),
+      () {
+        final last = _last;
+        if (last == null || _target == null) return;
+        final id = (last['song'] as Map?)?['id'];
+        if (_player.id != id || _queue.current?.youtubeId != id) {
+          unawaited(_show(last));
+        }
+      },
+    );
+  }
+
   void _cancelPending() {
+    _again?.cancel();
     for (final t in _pending.values) {
       t.cancel();
     }
@@ -455,10 +478,16 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
       _send({'cmd': 'repeat', 'mode': mode.name});
 
   @override
-  void jump(int index) => _send({'cmd': 'jump', 'index': index});
+  void jump(int index, String id) {
+    _changedHere();
+    _send({'cmd': 'jump', 'index': index, 'id': id});
+  }
 
   @override
-  void jumpUpNext(int index) => _send({'cmd': 'jump_up_next', 'index': index});
+  void jumpUpNext(int index, String id) {
+    _changedHere();
+    _send({'cmd': 'jump_up_next', 'index': index, 'id': id});
+  }
 
   @override
   void load(
@@ -496,6 +525,12 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
   void addUpNext(Song song) => _sendSong('add_up_next', song);
 
   @override
+  void clearUpNext() {
+    _changedHere();
+    _send({'cmd': 'clear_up_next'});
+  }
+
+  @override
   void playNext(Song song) => _sendSong('play_next', song);
 
   @override
@@ -511,25 +546,31 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
     required int from,
     required int to,
     required String id,
-  }) => _send({
-    'cmd': 'queue_move',
-    'list': upNext ? 'up_next' : 'base',
-    'from': from,
-    'to': to,
-    'id': id,
-  });
+  }) {
+    _changedHere();
+    _send({
+      'cmd': 'queue_move',
+      'list': upNext ? 'up_next' : 'base',
+      'from': from,
+      'to': to,
+      'id': id,
+    });
+  }
 
   @override
   void dropFromQueue({
     required bool upNext,
     required int index,
     required String id,
-  }) => _send({
-    'cmd': 'queue_drop',
-    'list': upNext ? 'up_next' : 'base',
-    'index': index,
-    'id': id,
-  });
+  }) {
+    _changedHere();
+    _send({
+      'cmd': 'queue_drop',
+      'list': upNext ? 'up_next' : 'base',
+      'index': index,
+      'id': id,
+    });
+  }
 
   void _sendSong(String cmd, Song song) {
     if (!Handoff.shared(song)) {
@@ -626,9 +667,19 @@ class RemoteControl extends ChangeNotifier implements RemoteTarget {
             .firstOrNull;
         if (mode != null) _queue.setRepeat(mode);
       case 'jump':
-        _handoff.jumpTo((order['index'] as num? ?? 0).toInt());
+        final id = order['id'];
+        _handoff.jumpTo(
+          (order['index'] as num? ?? 0).toInt(),
+          id: id is String ? id : null,
+        );
       case 'jump_up_next':
-        _handoff.jumpToUpNext((order['index'] as num? ?? 0).toInt());
+        final id = order['id'];
+        _handoff.jumpToUpNext(
+          (order['index'] as num? ?? 0).toInt(),
+          id: id is String ? id : null,
+        );
+      case 'clear_up_next':
+        _queue.clearUpNext();
       case 'load':
         final songs = await _handoff.songsFrom(
           order['songs'] as List? ?? const [],

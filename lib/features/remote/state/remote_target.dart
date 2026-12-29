@@ -19,9 +19,10 @@ abstract interface class RemoteTarget {
   void setShuffle(bool on);
   void setRepeat(RepeatMode mode);
 
-  /// A tap in its queue: the song at [index] of the queue as it shows.
-  void jump(int index);
-  void jumpUpNext(int index);
+  /// A tap in its queue: the song [id], at [index] of the queue as it
+  /// shows.
+  void jump(int index, String id);
+  void jumpUpNext(int index, String id);
 
   /// A song picked from a list: the list plays there from [index].
   void load(
@@ -32,6 +33,7 @@ abstract interface class RemoteTarget {
   });
 
   void addUpNext(Song song);
+  void clearUpNext();
   void playNext(Song song);
 
   /// [song] left the library: off the queue there too (the music moves on

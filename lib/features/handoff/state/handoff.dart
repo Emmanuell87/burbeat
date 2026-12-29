@@ -280,9 +280,21 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  /// A tap, on another device, on the song at [index] of this one's queue
-  /// as [state] gave it (only songs that can be shared).
-  void jumpTo(int index) {
+  /// [index], or the nearest row whose song is [id] if the queue changed
+  /// meanwhile (null: none is).
+  static int? _rowOf(List<Song> rows, int index, String? id) {
+    if (id == null) return index >= 0 && index < rows.length ? index : null;
+    int? best;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].youtubeId != id) continue;
+      if (best == null || (i - index).abs() < (best - index).abs()) best = i;
+    }
+    return best;
+  }
+
+  /// A tap, on another device, on the song [id] at [index] of this one's
+  /// queue as [state] gave it (only songs that can be shared).
+  void jumpTo(int index, {String? id}) {
     final cur = _queue.current;
     if (cur == null) return;
     final base = _queue.baseActive;
@@ -291,26 +303,26 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
       for (var i = 0; i < order.length; i++)
         if (shared(order[i])) i,
     ];
-    if (index < 0 || index >= orderShared.length) return;
-    final at = orderShared[index];
+    final row = _rowOf([for (final i in orderShared) order[i]], index, id);
+    if (row == null) return;
+    final at = orderShared[row];
     if (at == playing) return;
     // [order] is the base with the song playing from Up Next put in: past
     // it, the base's own index is one less.
     final inBase = order.length == base.length || at < playing ? at : at - 1;
-    _queue.playAt(inBase);
+    _queue.playAt(inBase, tapped: false);
   }
 
-  /// A tap, on another device, on Up Next's song at [index] (as [state]
-  /// gave it).
-  void jumpToUpNext(int index) {
+  /// A tap, on another device, on Up Next's song [id] at [index] (as
+  /// [state] gave it).
+  void jumpToUpNext(int index, {String? id}) {
     final up = _queue.upNext;
     final mine = [
       for (var i = 0; i < up.length; i++)
         if (shared(up[i])) i,
     ];
-    if (index >= 0 && index < mine.length) {
-      _queue.playNowFromUpNext(mine[index]);
-    }
+    final row = _rowOf([for (final i in mine) up[i]], index, id);
+    if (row != null) _queue.playNowFromUpNext(mine[row], tapped: false);
   }
 
   /// Where the song at [index] of this one's queue as [state] gave it is

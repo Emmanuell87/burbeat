@@ -469,6 +469,57 @@ void main() {
     expect(ids(pc.queue.baseActive), hasLength(4));
   });
 
+  test('a tap on the phone shows at once, and plays that song there', () async {
+    final server = FakeServer();
+    final pc = await device(server, 'pc');
+    final phone = await device(server, 'd1');
+    pc.queue.setBaseQueue([
+      stream('aaaaaaaaaa1'),
+      stream('bbbbbbbbbb2'),
+      stream('cccccccccc3'),
+      stream('dddddddddd4'),
+    ]);
+    pc.queue.addToQueue(stream('xxxxxxxxxx7'));
+    await pc.handoff.reportNow();
+    await phone.remote.playOn(
+      (await phone.remote.devices()).firstWhere((d) => d.isPc),
+    );
+    await settle();
+
+    // Up Next's, then one of the list before the PC says a word: its list
+    // has the first one in by then, so the place there is another.
+    phone.queue.playNowFromUpNext(0);
+    expect(phone.player.id, 'xxxxxxxxxx7');
+    await deliver(server, 'pc', pc);
+    expect(pc.player.id, 'xxxxxxxxxx7');
+    phone.queue.playAt(2);
+    expect(phone.player.id, 'cccccccccc3');
+    // What the PC said before doing it: not shown.
+    await pc.handoff.reportNow();
+    await settle();
+    expect(phone.player.id, 'cccccccccc3');
+    await deliver(server, 'pc', pc);
+    await settle();
+    expect(pc.player.id, 'cccccccccc3');
+    expect(phone.player.id, 'cccccccccc3');
+    expect(phone.queue.current?.youtubeId, 'cccccccccc3');
+    expect(ids(phone.queue.upNext), isEmpty);
+
+    // "Clear" clears it there.
+    phone.queue.addToQueue(stream('yyyyyyyyyy8'));
+    await deliver(server, 'pc', pc);
+    await settle();
+    expect(ids(phone.queue.upNext), ['yyyyyyyyyy8']);
+    phone.queue.clearUpNext();
+    expect(phone.queue.upNext, isEmpty);
+    await deliver(server, 'pc', pc);
+    expect(pc.queue.upNext, isEmpty);
+
+    // It isn't there any more: nothing plays by mistake.
+    await pc.remote.obey({'cmd': 'jump', 'index': 0, 'id': 'zzzzzzzzzz9'});
+    expect(pc.player.id, 'cccccccccc3');
+  });
+
   test('a report older than a drag waits; the queue doesn\'t jump', () async {
     final server = FakeServer();
     final pc = await device(server, 'pc');

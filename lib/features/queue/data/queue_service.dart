@@ -75,6 +75,76 @@ class QueueService {
     return _current;
   }
 
+  /// Shows another device's queue: [songs] in the order they play there, at
+  /// [index], then its [upNext]. The songs already here stay the same
+  /// instances: the UI tells its rows apart by them, so only what changed
+  /// there moves here.
+  void mirror(
+    List<Song> songs, {
+    required int index,
+    List<Song> upNext = const [],
+  }) {
+    final at = songs.isEmpty ? -1 : index.clamp(0, songs.length - 1);
+    // What was here, by where it was. Songs leave from the front, so the
+    // last of a repeated one is the one that stays.
+    final tail = _baseActive.sublist(
+      (_baseIndex + 1).clamp(0, _baseActive.length),
+    );
+    final past = _baseActive.sublist(
+      0,
+      _baseIndex.clamp(0, _baseActive.length),
+    );
+    final queued = List.of(_upNext);
+    final playing = [?_current];
+    Song mine(Song s, List<List<Song>> places) {
+      for (final place in places) {
+        final i = place.lastIndexWhere(
+          (o) =>
+              o == s &&
+              o.filePath == s.filePath &&
+              o.thumbnailUrl == s.thumbnailUrl,
+        );
+        if (i >= 0) return place.removeAt(i);
+      }
+      return s.copyWith();
+    }
+
+    final stays = at == _baseIndex && !_currentFromUpNext;
+    final nextUp = [
+      for (final s in upNext.reversed) mine(s, [queued]),
+    ].reversed.toList();
+    final nextTail = [
+      for (final s in songs.sublist(at + 1).reversed)
+        mine(s, [tail, if (!stays) playing, queued, past]),
+    ].reversed.toList();
+    final now = at < 0
+        ? null
+        : mine(
+            songs[at],
+            stays
+                ? [playing, queued, tail, past]
+                : [queued, tail, playing, past],
+          );
+    final before = [
+      if (at > 0)
+        for (final s in songs.sublist(0, at).reversed)
+          mine(s, [past, playing, tail, queued]),
+    ].reversed;
+
+    _shuffle = false;
+    _history.clear();
+    _baseActive = [...before, ?now, ...nextTail];
+    _baseOriginal
+      ..clear()
+      ..addAll(_baseActive);
+    _baseIndex = at;
+    _current = now;
+    _currentFromUpNext = false;
+    _upNext
+      ..clear()
+      ..addAll(nextUp);
+  }
+
   /// Adds [songs] at the end of the base (a radio filling up after its
   /// song). With shuffle on they go in shuffled, after the current one.
   void appendToBase(List<Song> songs) {

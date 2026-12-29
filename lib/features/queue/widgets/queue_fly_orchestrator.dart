@@ -40,6 +40,13 @@ class QueueFlyOrchestrator extends ChangeNotifier {
   /// superseded fly's row reappears at its half-faded exit opacity.
   final Set<int> _consumedSlotIds = <int>{};
 
+  /// The song a back-fly is taking to its row.
+  Song? _landing;
+
+  /// Whether [song]'s row waits for its copy to get there: only the copy is
+  /// seen until then. By instance: another row may have the same song.
+  bool isLanding(Song song) => identical(_landing, song);
+
   /// Bumped every time a back-fly is prepared or aborted. The view captures it
   /// after [prepareBackFly] and re-checks before [launchBackFly] so a stale
   /// post-frame launch from a superseded (spam) back is dropped.
@@ -107,7 +114,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
     _insertOverlay(
       flyingSong: flyingSong,
       source: source,
-      dest: dest,
+      dest: () => dest,
       overlayContext: overlayContext,
       showUpNextBadge: showUpNextBadge,
       useNowPlayingStyle: false,
@@ -129,15 +136,17 @@ class QueueFlyOrchestrator extends ChangeNotifier {
     _isBackFly = true;
     _preLaunch = true;
     _oldCurrentBeforeFly = oldCurrent;
+    _landing = oldCurrent;
     notifyListeners();
   }
 
   /// Phase 2, called in a post-frame callback once the destination row exists
   /// and its rect is known. If the back-fly was aborted meanwhile, no-op.
+  /// [dest] is asked on the way: the row moves while its section opens.
   void launchBackFly({
     required Song flyingSong,
     required Rect source,
-    required Rect dest,
+    required Rect Function() dest,
     required BuildContext overlayContext,
   }) {
     // Only launch the still-pending back-fly (not yet launched, no overlay up).
@@ -161,7 +170,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
   void _insertOverlay({
     required Song flyingSong,
     required Rect source,
-    required Rect dest,
+    required Rect Function() dest,
     required BuildContext overlayContext,
     required bool showUpNextBadge,
     required bool useNowPlayingStyle,
@@ -170,10 +179,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
     final ctrl = AnimationController(vsync: _vsync, duration: kFly);
     _flyCtrl = ctrl;
 
-    final rectAnim = RectTween(
-      begin: source,
-      end: dest,
-    ).animate(CurvedAnimation(parent: ctrl, curve: Curves.easeInOutCubic));
+    final way = CurvedAnimation(parent: ctrl, curve: Curves.easeInOutCubic);
     // Forward flies fade the overlay out over the last 30% (cross-fade with the
     // NP Stack). Back flies stay opaque through the fly and use a post-landing
     // fade instead, on top of the freshly inserted row.
@@ -192,7 +198,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
         return AnimatedBuilder(
           animation: landing == null ? ctrl : Listenable.merge([ctrl, landing]),
           builder: (_, _) {
-            final rect = rectAnim.value;
+            final rect = Rect.lerp(source, dest(), way.value);
             if (rect == null) return const SizedBox.shrink();
             final opacity = landing?.value ?? fadeAnim.value;
             final inner = useNowPlayingStyle
@@ -250,6 +256,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
     _isBackFly = false;
     _preLaunch = false;
     _oldCurrentBeforeFly = null;
+    _landing = null;
     _flyCtrl = null;
     notifyListeners();
 
@@ -275,8 +282,11 @@ class QueueFlyOrchestrator extends ChangeNotifier {
       // frame so the underneath row finishes its mount + paint, then drop it.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          entry.remove();
-          if (identical(_flyEntry, entry)) _flyEntry = null;
+          // Not if a newer fly (or closing the queue) already dropped it.
+          if (identical(_flyEntry, entry)) {
+            entry.remove();
+            _flyEntry = null;
+          }
           ctrl.dispose();
         });
       });
@@ -302,6 +312,7 @@ class QueueFlyOrchestrator extends ChangeNotifier {
     _isBackFly = false;
     _preLaunch = false;
     _oldCurrentBeforeFly = null;
+    _landing = null;
     // _consumedSlotIds intentionally untouched: a preempted fly's row must stay
     // hidden through its exit (its own timer cleans it up).
     if (hadState) notifyListeners();

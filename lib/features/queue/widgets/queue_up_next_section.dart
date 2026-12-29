@@ -2,6 +2,7 @@ import 'package:animated_reorderable_list/animated_reorderable_list.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:burbeat/core/models/song.dart';
 import 'package:burbeat/features/queue/state/queue_state.model.dart';
 import 'package:burbeat/features/queue/widgets/queue_compact.dart';
 import 'package:burbeat/features/queue/widgets/queue_fly_orchestrator.dart';
@@ -33,7 +34,9 @@ class QueueUpNextSection extends StatefulWidget {
 
 class QueueUpNextSectionState extends State<QueueUpNextSection> {
   List<QueueSlot> _slots = const [];
-  BuildContext? _firstItemCtx;
+
+  /// The rows on screen, by slot.
+  final _rows = <int, BuildContext>{};
 
   /// Rows swiped away (touch): already off screen, so their leaving copy
   /// stays hidden while the list closes the gap.
@@ -47,13 +50,17 @@ class QueueUpNextSectionState extends State<QueueUpNextSection> {
 
   // ── Public API (called by the view's queue listener) ───────────────────────
 
-  Rect? firstItemRect() => _rectOf(_firstItemCtx);
-  QueueSlot? firstSlot() => _slots.isEmpty ? null : _slots.first;
+  Rect? rectOf(QueueSlot slot) => _rectOf(_rows[slot.id]);
+
+  /// The row of this very [song] (not another with the same id).
+  QueueSlot? slotOf(Song song) =>
+      _slots.where((s) => identical(s.song, song)).firstOrNull;
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
   Rect? _rectOf(BuildContext? ctx) {
-    final box = ctx?.findRenderObject() as RenderBox?;
+    if (ctx == null || !ctx.mounted) return null;
+    final box = ctx.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return null;
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox?;
@@ -71,6 +78,8 @@ class QueueUpNextSectionState extends State<QueueUpNextSection> {
     // Reconcile against the model for externally-driven changes. Handler
     // mutations have already updated `_slots`, so this is a no-op for those.
     _slots = syncSlots(_slots, queue.upNext);
+    final ids = {for (final s in _slots) s.id};
+    _rows.removeWhere((id, _) => !ids.contains(id));
 
     final isEmpty = queue.upNext.isEmpty;
 
@@ -146,7 +155,7 @@ class QueueUpNextSectionState extends State<QueueUpNextSection> {
     final compact = QueueCompact.of(context);
     final content = Builder(
       builder: (tileCtx) {
-        if (index == 0) _firstItemCtx = tileCtx;
+        _rows[slot.id] = tileCtx;
         // The list wraps the whole row in a long-press drag listener (touch);
         // `reorderIndex` adds immediate drag from the text area on desktop.
         final tile = QueueItemTile(

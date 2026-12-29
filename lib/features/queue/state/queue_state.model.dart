@@ -16,7 +16,9 @@ import 'package:burbeat/features/remote/state/remote_target.dart';
 typedef QueueSource = ({String kind, String name});
 
 /// Hint to listeners about what produced the latest change.
-/// Reset to [none] after each [notifyListeners] call.
+/// Reset to [none] after each [notifyListeners] call. [next]: on to a song
+/// that was ahead in the queue (the next one, or a later one picked on
+/// another device).
 enum QueueNavIntent { none, next, previous }
 
 /// UI-facing wrapper around QueueService.
@@ -65,17 +67,31 @@ class QueueStateModel extends ChangeNotifier {
   bool _remoteShuffle = false;
   String? _mirrored;
 
-  /// The queue as a drag or a removal here left it, while the other device
-  /// hasn't said so yet: what it says before that (older) waits, up to
-  /// [_editWindow], so the rows don't jump back and forth.
+  /// The queue as a drag, a removal or a tap here left it, while the other
+  /// device hasn't said so yet: what it says before that (older) waits, up
+  /// to [editWindow], so the rows don't jump back and forth.
   String? _edited;
   DateTime _editedUntil = DateTime(0);
   Timer? _editedTimer;
   void Function()? _heldMirror;
-  static const _editWindow = Duration(seconds: 3);
+  static const editWindow = Duration(seconds: 3);
+
+  /// Whether another song was picked here and the device controlled still
+  /// says it plays [id]: its word is older than the tap.
+  bool isAheadOf(String id) => _edited != null && current?.youtubeId != id;
+
+  /// The part of a queue that shows: the song playing and what follows.
+  /// (One from Up Next goes in the list there, but not here.)
+  static String _shownKey(
+    Iterable<Song> playingOn,
+    List<Song> upNext,
+    RepeatMode? repeat,
+    bool shuffle,
+    QueueSource? from,
+  ) => _mirrorKey(playingOn, 0, upNext, repeat, shuffle, from);
 
   static String _mirrorKey(
-    List<Song> songs,
+    Iterable<Song> songs,
     int index,
     List<Song> upNext,
     RepeatMode? repeat,
@@ -88,9 +104,9 @@ class QueueStateModel extends ChangeNotifier {
     '|${repeat?.name}|$shuffle|${from?.name}',
   ].join(',');
 
-  /// A drag or a removal here, sent to the device this one controls.
+  /// A drag, a removal or a tap here, sent to the device this one controls.
   void _editedHere() {
-    final key = _mirrorKey(
+    _mirrored = _mirrorKey(
       _queueService.baseActive,
       _queueService.baseIndex,
       _queueService.upNext,
@@ -98,11 +114,19 @@ class QueueStateModel extends ChangeNotifier {
       _remoteShuffle,
       _playingFrom,
     );
-    _mirrored = key;
-    _edited = key;
-    _editedUntil = DateTime.now().add(_editWindow);
+    _edited = _shownKey(
+      [
+        ?_queueService.current,
+        ..._queueService.baseActive.skip(_queueService.baseIndex + 1),
+      ],
+      _queueService.upNext,
+      _queueService.repeatMode,
+      _remoteShuffle,
+      _playingFrom,
+    );
+    _editedUntil = DateTime.now().add(editWindow);
     _editedTimer?.cancel();
-    _editedTimer = Timer(_editWindow, () {
+    _editedTimer = Timer(editWindow, () {
       _edited = null;
       final held = _heldMirror;
       _heldMirror = null;
@@ -120,9 +144,11 @@ class QueueStateModel extends ChangeNotifier {
     bool shuffle = false,
     QueueSource? from,
   }) {
+    repeat ??= repeatMode;
     final key = _mirrorKey(songs, index, upNext, repeat, shuffle, from);
     if (_edited != null) {
-      if (key == _edited) {
+      final shown = _shownKey(songs.skip(index), upNext, repeat, shuffle, from);
+      if (shown == _edited) {
         // It says what was done here: nothing to wait for.
         _edited = null;
         _heldMirror = null;
@@ -140,24 +166,56 @@ class QueueStateModel extends ChangeNotifier {
       }
     }
     if (key == _mirrored) return;
+    // The first time it's another queue, not this one moving on.
+    final follows = _mirrored != null;
     _mirrored = key;
     _remoteShuffle = shuffle;
     _playingFrom = from;
-    if (_queueService.shuffleEnabled) _queueService.setShuffle(false);
-    if (songs.isEmpty) {
-      _queueService.setBaseQueue(const []);
-    } else {
-      _queueService.setBaseQueue(
-        songs,
-        startAt: index.clamp(0, songs.length - 1),
+    final was = current;
+    final ahead = {
+      ..._queueService.upNext,
+      ..._queueService.baseActive.skip(_queueService.baseIndex + 1),
+    }.toList();
+    _queueService.mirror(songs, index: index, upNext: upNext);
+    _queueService.setRepeat(repeat);
+    // It went on (or back) there: shown as if it had been here.
+    final now = current;
+    if (follows && !identical(now, was)) {
+      final base = _queueService.baseActive, at = _queueService.baseIndex + 1;
+      if (ahead.any((s) => identical(s, now))) {
+        _lastNavIntent = QueueNavIntent.next;
+      } else if (at < base.length && identical(base[at], was)) {
+        _lastNavIntent = QueueNavIntent.previous;
+      }
+    }
+    notifyListeners();
+    _lastNavIntent = QueueNavIntent.none;
+  }
+
+  /// A song tapped in the queue of the device this one controls: here at
+  /// once, without waiting for it to say so.
+  void _pickedThere() {
+    _editedHere();
+    if (current case final s?) {
+      player.showRemote(
+        trackId: s.youtubeId,
+        title: s.title,
+        author: s.author,
+        background: s.thumbnailUrl,
+        playing: true,
+        position: Duration.zero,
+        duration: Duration(seconds: s.duration),
       );
     }
-    _queueService.clearUpNext();
-    for (final s in upNext) {
-      _queueService.enqueueUpNext(s);
-    }
-    if (repeat != null) _queueService.setRepeat(repeat);
     notifyListeners();
+  }
+
+  /// A song of this queue picked on another device: told as a move, so the
+  /// queue animates it (a tap in the queue here animates its own).
+  void _notifyPicked({required bool tapped}) {
+    if (!tapped) _lastNavIntent = QueueNavIntent.next;
+    notifyListeners();
+    _lastNavIntent = QueueNavIntent.none;
   }
 
   /// Back to playing here: the next [mirror] starts afresh.
@@ -383,25 +441,36 @@ class QueueStateModel extends ChangeNotifier {
   }
 
   /// Jump to a specific index in the active base order (a tap in the
-  /// queue). Keeps the player view as it is.
-  void playAt(int index) {
-    if (remote case final r?) return r.jump(index);
+  /// queue). Keeps the player view as it is. Not [tapped]: picked on
+  /// another device.
+  void playAt(int index, {bool tapped = true}) {
     final base = _queueService.baseActive;
+    if (remote case final r?) {
+      if (index < 0 || index >= base.length) return;
+      r.jump(index, base[index].youtubeId);
+      _queueService.playAt(index);
+      return _pickedThere();
+    }
     if (index >= 0 && index < base.length && _refuse(base[index])) return;
     final cur = _queueService.playAt(index);
     _openIfPresent(cur, reveal: false);
-    notifyListeners();
+    _notifyPicked(tapped: tapped);
   }
 
   // Play now from Up Next (promote & play immediately). Keeps the player
   // view as it is, like any tap in the queue.
-  void playNowFromUpNext(int index) {
-    if (remote case final r?) return r.jumpUpNext(index);
+  void playNowFromUpNext(int index, {bool tapped = true}) {
     final upNext = _queueService.upNext;
+    if (remote case final r?) {
+      if (index < 0 || index >= upNext.length) return;
+      r.jumpUpNext(index, upNext[index].youtubeId);
+      _queueService.playNowFromUpNextAt(index);
+      return _pickedThere();
+    }
     if (index >= 0 && index < upNext.length && _refuse(upNext[index])) return;
     final cur = _queueService.playNowFromUpNextAt(index);
     _openIfPresent(cur, reveal: false);
-    notifyListeners();
+    _notifyPicked(tapped: tapped);
   }
 
   // Reorder base (affects active base; also canonical if shuffle OFF)
@@ -488,8 +557,9 @@ class QueueStateModel extends ChangeNotifier {
   }
 
   void clearUpNext() {
-    if (remote != null) return;
+    remote?.clearUpNext();
     _queueService.clearUpNext();
+    if (remote != null) _editedHere();
     notifyListeners();
   }
 

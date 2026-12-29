@@ -2,6 +2,7 @@ import 'package:animated_reorderable_list/animated_reorderable_list.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:burbeat/core/models/song.dart';
 import 'package:burbeat/features/queue/state/queue_state.model.dart';
 import 'package:burbeat/features/queue/widgets/queue_compact.dart';
 import 'package:burbeat/features/queue/widgets/queue_fly_orchestrator.dart';
@@ -30,7 +31,11 @@ class QueueNextFromSection extends StatefulWidget {
 
 class QueueNextFromSectionState extends State<QueueNextFromSection> {
   List<QueueSlot> _slots = const [];
-  BuildContext? _firstItemCtx;
+
+  final _titleKey = GlobalKey();
+
+  /// The rows on screen, by slot.
+  final _rows = <int, BuildContext>{};
 
   /// Rows swiped away (touch): already off screen, so their leaving copy
   /// stays hidden while the list closes the gap.
@@ -44,8 +49,21 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
 
   // ── Public API (called by the view's queue listener) ───────────────────────
 
-  Rect? firstItemRect() => _rectOf(_firstItemCtx);
-  QueueSlot? firstSlot() => _slots.isEmpty ? null : _slots.first;
+  /// Where the first row is once its place opened: under the title, that
+  /// opens too when the list was empty. Null out of sight.
+  Rect? landingRect() {
+    final title = _rectOf(_titleKey.currentContext);
+    if (title == null) return null;
+    final height = _slots.isEmpty ? null : rectOf(_slots.first)?.height;
+    if (height == null) return null;
+    return title.bottomLeft & Size(title.width, height);
+  }
+
+  Rect? rectOf(QueueSlot slot) => _rectOf(_rows[slot.id]);
+
+  /// The row of this very [song] (not another with the same id).
+  QueueSlot? slotOf(Song song) =>
+      _slots.where((s) => identical(s.song, song)).firstOrNull;
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -53,7 +71,8 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
       (queue.baseIndex + 1).clamp(0, queue.baseActive.length);
 
   Rect? _rectOf(BuildContext? ctx) {
-    final box = ctx?.findRenderObject() as RenderBox?;
+    if (ctx == null || !ctx.mounted) return null;
+    final box = ctx.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return null;
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox?;
@@ -70,6 +89,8 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
     final off = _offset(queue);
     final tail = queue.baseActive.sublist(off);
     _slots = syncSlots(_slots, tail);
+    final ids = {for (final s in _slots) s.id};
+    _rows.removeWhere((id, _) => !ids.contains(id));
 
     final isEmpty = tail.isEmpty;
 
@@ -77,6 +98,7 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
       slivers: [
         SliverToBoxAdapter(
           child: AnimatedSize(
+            key: _titleKey,
             duration: QueueFlyOrchestrator.kFly,
             alignment: Alignment.topCenter,
             curve: Curves.easeInOutCubic,
@@ -152,7 +174,7 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
     final compact = QueueCompact.of(context);
     final content = Builder(
       builder: (tileCtx) {
-        if (index == 0) _firstItemCtx = tileCtx;
+        _rows[slot.id] = tileCtx;
         // The list wraps the whole row in a long-press drag listener (touch);
         // `reorderIndex` adds immediate drag from the text area on desktop.
         final tile = QueueItemTile(
@@ -169,7 +191,9 @@ class QueueNextFromSectionState extends State<QueueNextFromSection> {
           listenable: Listenable.merge([fly, _swiped]),
           builder: (_, child) => Opacity(
             opacity:
-                fly.isSlotConsumed(slot.id) || _swiped.value.contains(slot.id)
+                fly.isSlotConsumed(slot.id) ||
+                    fly.isLanding(slot.song) ||
+                    _swiped.value.contains(slot.id)
                 ? 0.0
                 : 1.0,
             child: child,

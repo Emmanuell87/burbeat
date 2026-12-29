@@ -90,7 +90,8 @@ class _QueueViewState extends State<QueueView> with TickerProviderStateMixin {
     if (!currentChanged || newCurrent == null) return;
 
     // Taps within the list mutate via playAt/playNowFromUpNext (intent == none)
-    // and run their own fly; only the player transport buttons set an intent.
+    // and run their own fly; the player's buttons, and what's done on another
+    // device, set an intent.
     if (intent == QueueNavIntent.next) {
       _flyForVirtualNext(newCurrent, oldCurrent);
     } else if (intent == QueueNavIntent.previous) {
@@ -98,28 +99,23 @@ class _QueueViewState extends State<QueueView> with TickerProviderStateMixin {
     }
   }
 
-  /// Player's Next button consumed the first Up Next / Next-from row. Fly that
-  /// row's copy up to Now Playing while its real row collapses out.
+  /// A row of Up Next / Next-from became the song playing without a tap here
+  /// (the Next button, or a pick on another device). Fly that row's copy up
+  /// to Now Playing while its real row collapses out.
   void _flyForVirtualNext(Song newCurrent, Song? oldCurrent) {
-    int? slotId;
-    Rect? source;
-    bool fromUpNext = false;
-
     // Identity, not youtubeId: the consumed item IS the exact instance that
-    // became `newCurrent` (next() does `_current = list.removeAt(0)`), so
-    // `identical` pins the right row even with duplicates.
-    final upFirst = _upNextKey.currentState?.firstSlot();
-    if (upFirst != null && identical(upFirst.song, newCurrent)) {
-      slotId = upFirst.id;
-      source = _upNextKey.currentState?.firstItemRect();
-      fromUpNext = true;
-    } else {
-      final nfqFirst = _nextFromKey.currentState?.firstSlot();
-      if (nfqFirst != null && identical(nfqFirst.song, newCurrent)) {
-        slotId = nfqFirst.id;
-        source = _nextFromKey.currentState?.firstItemRect();
-      }
-    }
+    // became `newCurrent`, so `identical` pins the right row even with
+    // duplicates. The rows are still those before the change.
+    final up = _upNextKey.currentState, list = _nextFromKey.currentState;
+    final upSlot = up?.slotOf(newCurrent);
+    final slot = upSlot ?? list?.slotOf(newCurrent);
+    final fromUpNext = upSlot != null;
+    final slotId = slot?.id;
+    final source = slot == null
+        ? null
+        : fromUpNext
+        ? up?.rectOf(slot)
+        : list?.rectOf(slot);
 
     final dest = _rectOf(_nowPlayingKey.currentContext);
     if (slotId == null || source == null || dest == null) return;
@@ -149,13 +145,10 @@ class _QueueViewState extends State<QueueView> with TickerProviderStateMixin {
     final landsInNfq = tail.isNotEmpty && identical(tail.first, oldCurrent);
     if (!landsInNfq) return;
 
-    // Captured pre-rebuild: NP still shows oldCurrent; the NFQ first row is
-    // still the OLD first row, i.e. exactly where the new row will land.
+    // Captured pre-rebuild: NP still shows oldCurrent.
     final source = _rectOf(_nowPlayingKey.currentContext);
     if (source == null) return;
-    final dest =
-        _nextFromKey.currentState?.firstItemRect() ??
-        source.translate(0, source.height + 8);
+    var dest = source.translate(0, source.height + 8);
 
     _fly.prepareBackFly(oldCurrent: oldCurrent);
     final gen = _fly.backFlyGen;
@@ -164,7 +157,7 @@ class _QueueViewState extends State<QueueView> with TickerProviderStateMixin {
       _fly.launchBackFly(
         flyingSong: oldCurrent,
         source: source,
-        dest: dest,
+        dest: () => dest = _nextFromKey.currentState?.landingRect() ?? dest,
         overlayContext: context,
       );
     });
