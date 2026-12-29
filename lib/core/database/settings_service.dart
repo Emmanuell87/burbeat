@@ -344,8 +344,9 @@ class SettingsService {
 
   /// The PC the library is shared with, for syncing and remote control.
   /// Without a server of its own, the same one. Null: none was given.
-  String? get pcUrl =>
-      ownServer && LocalServer.isHere(_typedServer) ? null : _typedServer;
+  String? get pcUrl => ownServer && LocalServer.isHere(_typedServer)
+      ? null
+      : LocalServer.instance.reached(_typedServer);
 
   /// The address typed in Settings, else the compile-time one.
   String get _typedServer => _string(_kApiUrl) ?? AppConfig.apiUrl;
@@ -385,6 +386,7 @@ class SettingsService {
   static const _kSyncKey = 'sync.key';
   static const _kSyncRev = 'sync.rev';
   static const _kSyncRecent = 'sync.keepRecent';
+  static const _kSyncAddresses = 'sync.addresses';
 
   /// This device's key from pairing with the PC (null: not paired).
   String? get syncKey => _string(_kSyncKey);
@@ -393,6 +395,11 @@ class SettingsService {
   /// How far this device has synced (the PC's change counter).
   int get syncRev => _int(_kSyncRev) ?? 0;
   Future<void> setSyncRev(int rev) => _put(_kSyncRev, rev);
+
+  /// Every address the PC said it has ("host:port"), to look for it at.
+  List<String> get syncAddresses => _stringList(_kSyncAddresses) ?? const [];
+  Future<void> setSyncAddresses(List<String> all) =>
+      _put(_kSyncAddresses, List.of(all));
 
   /// Keep the last songs heard from the PC on this device.
   bool? get syncKeepRecent => _bool(_kSyncRecent);

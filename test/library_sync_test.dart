@@ -5,6 +5,7 @@ import 'package:burbeat/core/database/database.service.dart';
 import 'package:burbeat/core/database/settings_service.dart';
 import 'package:burbeat/core/l10n/language.dart';
 import 'package:burbeat/core/models/song.dart';
+import 'package:burbeat/core/network/pc_finder.dart';
 import 'package:burbeat/features/library/state/library_model.dart';
 import 'package:burbeat/features/library/widgets/song_tile.dart';
 import 'package:burbeat/features/playlists/state/playlists_model.dart';
@@ -30,6 +31,11 @@ class FakePc {
 
   /// Off (out of reach): every call fails, as with Tailscale off.
   bool off = false;
+
+  /// The only address it's at (null: any). At its old one there may be
+  /// [another] PC with Burbeat.
+  String? at;
+  bool another = false;
   final keys = <String>{};
 
   /// What the user does while the next answer is on its way.
@@ -77,6 +83,10 @@ class FakePc {
   /// [local]: the client is the PC itself.
   http.Client client({required bool local}) => MockClient((req) async {
     if (off) throw http.ClientException('unreachable');
+    if (at != null && req.url.authority != at) {
+      if (!another) throw http.ClientException('nobody there');
+      return http.Response('{"detail": "not paired"}', 401);
+    }
     final auth = req.headers['authorization'];
     final key = auth?.substring(7);
     final known = local || (key != null && keys.contains(key));
@@ -85,7 +95,10 @@ class FakePc {
     switch ((req.method, req.url.path)) {
       case ('GET', '/pair/check'):
         return known
-            ? json({'device': local ? 'pc' : 'phone'})
+            ? json({
+                'device': local ? 'pc' : 'phone',
+                'addresses': ['100.64.0.5:43827', '192.168.1.20:43827'],
+              })
             : json({'detail': 'not paired'}, 401);
       case ('POST', '/pair/code'):
         return json({'code': code = '123456', 'seconds': 300});
@@ -121,6 +134,18 @@ class FakePc {
   });
 }
 
+/// Finds the PC at [found].
+class FakeFinder extends PcFinder {
+  String? found;
+  final asked = <List<String>>[];
+
+  @override
+  Future<String?> find(String key, {List<String> known = const []}) async {
+    asked.add(known);
+    return found;
+  }
+}
+
 /// One device: its own database, library, playlists and sync.
 class Device {
   Device._(
@@ -142,7 +167,11 @@ class Device {
 
   static int _clock = 1000;
 
-  static Future<Device> open(String path, http.Client client) async {
+  static Future<Device> open(
+    String path,
+    http.Client client, {
+    PcFinder? finder,
+  }) async {
     final db = DatabaseService.at(path);
     final settings = await SettingsService.open(await db.database);
     final library = LibraryModel(settings, db: db);
@@ -159,6 +188,7 @@ class Device {
       playlists: playlists,
       store: store,
       client: client,
+      finder: finder,
       recentDir: () async => recent,
       clock: () => DateTime.fromMillisecondsSinceEpoch(_clock += 1000),
     );
@@ -201,6 +231,7 @@ void main() {
   late FakePc server;
   late Device pc;
   late Device phone;
+  late FakeFinder finder;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -217,10 +248,17 @@ void main() {
     phone = await Device.open(
       p.join(dir.path, 'phone.db'),
       server.client(local: false),
+      finder: finder = FakeFinder(),
     );
   });
 
   tearDown(() async {
+    // One that started by itself (the PC is back) still writes.
+    for (final one in [pc, phone]) {
+      for (var i = 0; i < 100 && one.sync.isSyncing; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
     await (await pc.db.database).close();
     await (await phone.db.database).close();
     pc.sync.dispose();
@@ -485,6 +523,73 @@ void main() {
     phone.sync.settingsForTest.ownServer = false;
     expect(phone.sync.outOfReach(song), isTrue);
     expect(SongPlace.of(song, phone.sync), SongPlace.away);
+  });
+
+  group('the PC at another address', () {
+    const old = '192.168.1.20:43827', now = '100.64.0.5:43827';
+    late SettingsService settings;
+
+    setUp(() async {
+      settings = phone.sync.settingsForTest..ownServer = true;
+      server.at = old;
+      final code = await (pc.sync..settingsForTest.setApiUrl('http://$old'))
+          .newCode();
+      expect(
+        await phone.sync.pair(
+          code!.code,
+          name: 'Phone',
+          address: 'http://$old',
+        ),
+        isNull,
+      );
+      expect(phone.sync.role, SyncRole.paired);
+      expect(settings.syncAddresses, [now, old]);
+      expect(finder.asked, isEmpty); // where it was: nobody else is asked
+      server.at = now;
+      finder.found = 'http://$now';
+    });
+
+    test('is found, also where it said it could be', () async {
+      await phone.sync.syncNow();
+      expect(settings.pcUrl, 'http://$now');
+      expect(phone.sync.pcReachable, isTrue);
+      expect(finder.asked.single, [now, old]);
+    });
+
+    test('someone else has its old one: the pairing isn\'t lost', () async {
+      server.another = true;
+      await phone.sync.syncNow();
+      expect(settings.pcUrl, 'http://$now');
+      expect(settings.syncKey, isNotNull);
+      expect(phone.sync.role, SyncRole.paired);
+    });
+
+    test('a song that doesn\'t come finds it too', () async {
+      expect(await phone.sync.checkPc(), isFalse); // not made to wait
+      for (var i = 0; i < 100 && !phone.sync.pcReachable; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(phone.sync.pcReachable, isTrue);
+      expect(settings.pcUrl, 'http://$now');
+    });
+
+    test('not found: it stays paired, at the address it had', () async {
+      finder.found = null;
+      await phone.sync.syncNow();
+      expect(settings.pcUrl, 'http://$old');
+      expect(phone.sync.role, SyncRole.paired);
+      expect(phone.sync.pcAway, isTrue);
+    });
+
+    test('unpaired on the PC: it\'s forgotten', () async {
+      server
+        ..at = null
+        ..keys.clear();
+      finder.found = null;
+      await phone.sync.syncNow();
+      expect(phone.sync.role, SyncRole.off);
+      expect(settings.syncKey, isNull);
+    });
   });
 
   test('plays from the PC, keeps a copy, and downloads from it', () async {

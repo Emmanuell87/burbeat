@@ -76,7 +76,7 @@ class _SyncNowRow extends StatelessWidget {
   }
 }
 
-/// The PC: pairing codes and the devices paired.
+/// The PC: letting phones in, pairing codes and the devices paired.
 class _PcRows extends StatefulWidget {
   const _PcRows();
 
@@ -94,12 +94,58 @@ class _PcRowsState extends State<_PcRows> {
   /// the only way in, isn't on).
   String? _address;
 
+  /// Null: not known yet, or a server that doesn't say.
+  PcSharing? _sharing;
+  bool _changing = false;
+  Timer? _waiting;
+
   @override
   void initState() {
     super.initState();
     _loadDevices();
     unawaited(_findAddress());
+    unawaited(_loadSharing());
   }
+
+  Future<void> _loadSharing() async =>
+      _shared(await context.read<LibrarySync>().sharing());
+
+  void _shared(PcSharing? now) {
+    if (!mounted) return;
+    setState(() => _sharing = now ?? _sharing);
+    _waiting?.cancel();
+    // The user is answering Windows, or changing what they answered.
+    if (_sharing case final s? when s.on && s.firewall != true) {
+      _waiting = Timer(const Duration(seconds: 3), _loadSharing);
+    }
+  }
+
+  Future<void> _share(bool on) async {
+    if (_changing) return;
+    setState(() => _changing = true);
+    final now = await context.read<LibrarySync>().setSharing(on);
+    if (!mounted) return;
+    setState(() {
+      _changing = false;
+      if (!on) _code = null;
+    });
+    if (now == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(tr.couldntShare)));
+    }
+    _shared(now);
+  }
+
+  /// Windows' list of the programs its firewall lets through.
+  void _openFirewall() => unawaited(
+    Process.run('control.exe', [
+      '/name',
+      'Microsoft.WindowsFirewall',
+      '/page',
+      'pageConfigureApps',
+    ]).then((_) {}, onError: (_) {}),
+  );
 
   Future<void> _findAddress() async {
     final port =
@@ -123,6 +169,7 @@ class _PcRowsState extends State<_PcRows> {
   @override
   void dispose() {
     _tick?.cancel();
+    _waiting?.cancel();
     super.dispose();
   }
 
@@ -202,22 +249,55 @@ class _PcRowsState extends State<_PcRows> {
     final colors = Theme.of(context).extension<CustomColors>()!;
     final code = _code;
     final devices = _devices;
+    final sharing = _sharing;
+    // Nobody could reach it with the code.
+    final closed = sharing != null && !sharing.on && !sharing.everywhere;
+    final address =
+        sharing?.addresses.firstOrNull ??
+        (sharing != null && sharing.on ? null : _address);
+    // Not known, but a phone got in: it isn't in the way.
+    final gotIn = devices != null && devices.isNotEmpty;
+    final firewall = sharing?.firewall ?? (gotIn ? true : null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsRow(
-          title: tr.pairAPhone,
-          subtitle: code == null
-              ? tr.pairAPhoneAbout
-              : tr.enterOnPhone(
-                  '${_left ~/ 60}:${(_left % 60).toString().padLeft(2, '0')}',
-                ),
-          trailingWidget: OutlinedButton(
-            onPressed: _showCode,
-            child: Text(code == null ? tr.showCode : tr.newCode),
+        if (sharing != null)
+          SettingsRow(
+            title: tr.shareWithPhone,
+            subtitle: tr.shareWithPhoneAbout,
+            onTap: _changing ? null : () => _share(!sharing.on),
+            trailingWidget: Switch(
+              value: sharing.on,
+              onChanged: _changing ? null : _share,
+            ),
           ),
-        ),
-        if (code != null)
+        if (sharing != null && sharing.on && firewall != true)
+          SettingsRow(
+            title: firewall == null ? tr.firewallAsks : tr.firewallBlocks,
+            subtitle: firewall == null
+                ? tr.firewallAsksAbout
+                : tr.firewallBlocksAbout,
+            trailingWidget: firewall == null
+                ? null
+                : OutlinedButton(
+                    onPressed: _openFirewall,
+                    child: Text(tr.openIt),
+                  ),
+          ),
+        if (!closed)
+          SettingsRow(
+            title: tr.pairAPhone,
+            subtitle: code == null
+                ? tr.pairAPhoneAbout
+                : tr.enterOnPhone(
+                    '${_left ~/ 60}:${(_left % 60).toString().padLeft(2, '0')}',
+                  ),
+            trailingWidget: OutlinedButton(
+              onPressed: _showCode,
+              child: Text(code == null ? tr.showCode : tr.newCode),
+            ),
+          ),
+        if (!closed && code != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: SelectableText(
@@ -231,8 +311,8 @@ class _PcRowsState extends State<_PcRows> {
               ),
             ),
           ),
-        if (code != null)
-          if (_address case final at?)
+        if (!closed && code != null)
+          if (address case final at?)
             SettingsRow(
               title: at.isEmpty ? tr.noTailscale : tr.pcAddress,
               subtitle: at.isEmpty ? tr.noTailscaleAbout : at,
@@ -268,7 +348,7 @@ class _PcRowsState extends State<_PcRows> {
               ),
             ],
           ),
-        if (devices != null && devices.isEmpty)
+        if (!closed && devices != null && devices.isEmpty)
           SettingsRow(title: tr.noDevicesPaired),
         // Nothing to sync with until a device is paired.
         if (devices != null && devices.isNotEmpty) const _SyncNowRow(),
@@ -473,7 +553,7 @@ class _PcAddressDialogState extends State<_PcAddressDialog> {
   }
 }
 
-const _addressHint = '100.64.0.5';
+const _addressHint = '192.168.1.20';
 
 /// Not paired: the code field.
 class _PairRows extends StatefulWidget {
@@ -493,8 +573,42 @@ class _PairRowsState extends State<_PairRows> {
   String? _addressError;
   bool _busy = false;
 
+  /// The PCs that show a code now, while this is on the screen.
+  List<({String address, String name})> _found = const [];
+  Timer? _looking;
+
+  /// The address is one this put there: a better one may replace it.
+  String _filled = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (_settings.ownServer) unawaited(_look());
+  }
+
+  Future<void> _look() async {
+    final found = await context.read<LibrarySync>().pcsShowingCode();
+    if (!mounted) return;
+    setState(() {
+      _found = found;
+      final typed = _address.text;
+      if (found.isNotEmpty &&
+          (typed.isEmpty || typed == _filled) &&
+          !found.any((pc) => pc.address == typed)) {
+        _pick(found.first.address);
+      }
+    });
+    _looking = Timer(const Duration(seconds: 2), _look);
+  }
+
+  void _pick(String address) {
+    _address.text = _filled = address;
+    _addressError = null;
+  }
+
   @override
   void dispose() {
+    _looking?.cancel();
     _code.dispose();
     _address.dispose();
     super.dispose();
@@ -505,7 +619,11 @@ class _PairRowsState extends State<_PairRows> {
     if (_settings.ownServer) {
       address = AppConfig.serverUrl(_address.text);
       if (address == null) {
-        setState(() => _addressError = tr.wrongAddress);
+        setState(
+          () => _addressError = _address.text.trim().isEmpty
+              ? tr.noPcFound
+              : tr.wrongAddress,
+        );
         return;
       }
     }
@@ -536,6 +654,8 @@ class _PairRowsState extends State<_PairRows> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<CustomColors>()!;
+    final at = _address.text.trim();
+    final chosen = _found.where((pc) => pc.address == at).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -545,6 +665,21 @@ class _PairRowsState extends State<_PairRows> {
               ? tr.pairWithPcOwnAbout
               : tr.pairWithPcAbout,
         ),
+        if (_found.length > 1)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final pc in _found)
+                  ChoiceChip(
+                    label: Text(pc.name),
+                    selected: pc == chosen,
+                    onSelected: (_) => setState(() => _pick(pc.address)),
+                  ),
+              ],
+            ),
+          ),
         if (_settings.ownServer)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -553,13 +688,16 @@ class _PairRowsState extends State<_PairRows> {
               keyboardType: TextInputType.url,
               autocorrect: false,
               textInputAction: TextInputAction.next,
-              onChanged: (_) {
-                if (_addressError != null) setState(() => _addressError = null);
-              },
+              onChanged: (_) => setState(() => _addressError = null),
               style: TextStyle(color: colors.textPrimary),
               decoration: InputDecoration(
                 labelText: tr.pcAddress,
                 hintText: _addressHint,
+                helperText: chosen != null
+                    ? tr.foundPc(chosen.name)
+                    : at.isEmpty
+                    ? tr.lookingForPcs
+                    : null,
                 errorText: _addressError,
                 errorMaxLines: 3,
               ),

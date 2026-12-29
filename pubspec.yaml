@@ -45,6 +45,8 @@ dependencies:
 
   # HTTP client for API calls
   http: ^1.5.0
+  # Knowing the paired PC again in the network; already there through others.
+  crypto: ^3.0.0
 
   # Persistent key-value settings (survives app restarts)
   shared_preferences: ^2.3.5

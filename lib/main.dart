@@ -45,6 +45,7 @@ import 'core/database/database.service.dart';
 import 'core/database/database_location.dart';
 import 'core/database/library_files.dart';
 import 'core/network/api_client.dart';
+import 'core/network/pc_finder.dart';
 import 'core/ui/debug_window_size.dart';
 import 'features/downloads/data/download_service.dart';
 import 'features/downloads/data/storage_paths.dart';
@@ -117,6 +118,7 @@ Future<void> main() async {
     settings: settings,
     library: library,
     playlists: playlists,
+    finder: PcFinder(),
   );
   // Settings' playback and quality choices; on Android, whether the phone
   // is on mobile data now.
@@ -257,6 +259,8 @@ Future<void> main() async {
     if (networkNow != network) {
       network = networkNow;
       queueState.syncPreload();
+      // Home again, or away: the PC may be somewhere else.
+      if (!resting) unawaited(librarySync.syncNow());
     }
     if (playback.skipSilence != skipping) {
       skipping = playback.skipSilence;

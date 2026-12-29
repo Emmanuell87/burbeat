@@ -10,6 +10,7 @@ import '../../../core/database/settings_service.dart';
 import '../../../core/l10n/language.dart';
 import '../../../core/platform/device_info.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/pc_finder.dart';
 import '../../../core/models/song.dart';
 import '../../downloads/data/storage_paths.dart';
 import '../../../core/utils/logging.dart';
@@ -112,6 +113,38 @@ class PairedDevice {
   final DeviceDetails details;
 }
 
+/// How the PC takes phones from the home network.
+class PcSharing {
+  const PcSharing({
+    required this.on,
+    this.everywhere = false,
+    this.addresses = const [],
+    this.firewall,
+  });
+
+  factory PcSharing.fromJson(Map j) => PcSharing(
+    on: j['on'] == true,
+    everywhere: j['everywhere'] == true,
+    addresses: [...(j['addresses'] as List? ?? const []).whereType<String>()],
+    firewall: switch (j['firewall']) {
+      'open' => true,
+      'blocked' => false,
+      _ => null,
+    },
+  );
+
+  final bool on;
+
+  /// Its server takes phones over Tailscale even with this off.
+  final bool everywhere;
+
+  /// Where a phone finds it ("host:port"), the likeliest first.
+  final List<String> addresses;
+
+  /// Whether Windows lets phones reach it; null: it hasn't asked yet.
+  final bool? firewall;
+}
+
 /// The PC as a paired device sees it.
 typedef PcDetails = ({
   DeviceDetails details,
@@ -134,6 +167,7 @@ class LibrarySync extends ChangeNotifier {
     required PlaylistsModel playlists,
     SyncStore? store,
     http.Client? client,
+    PcFinder? finder,
     Future<Directory> Function()? recentDir,
     int recentLimit = 500 << 20,
     DateTime Function()? clock,
@@ -144,6 +178,7 @@ class LibrarySync extends ChangeNotifier {
        _playlists = playlists,
        _store = store ?? SyncStore(),
        _client = client ?? ApiClient(settings),
+       _finder = finder,
        _clock = clock ?? DateTime.now,
        _recentDir = recentDir ?? _defaultRecentDir,
        _recentLimit = recentLimit,
@@ -155,6 +190,9 @@ class LibrarySync extends ChangeNotifier {
   final PlaylistsModel _playlists;
   final SyncStore _store;
   final http.Client _client;
+
+  /// Finds the PC in the network (null: its address is all there is).
+  final PcFinder? _finder;
   final DateTime Function() _clock;
   final Duration _every;
   final Future<Directory> Function() _recentDir;
@@ -246,7 +284,11 @@ class LibrarySync extends ChangeNotifier {
     _asked = true;
     if (changed) {
       notifyListeners();
-      if (ok) unawaited(syncNow());
+      if (ok) {
+        unawaited(syncNow());
+      } else {
+        unawaited(_lookForPc().then((moved) => moved ? syncNow() : null));
+      }
     }
     return ok;
   }
@@ -419,39 +461,75 @@ class LibrarySync extends ChangeNotifier {
       _reachable = false;
       return SyncRole.off;
     }
-    try {
-      final r = await _client
-          .get(Uri.parse('$_api/pair/check'), headers: _headers)
-          .timeout(const Duration(seconds: 8));
-      _reachable = true;
-      if (r.statusCode == 200) {
-        final json = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
-        if (json['device'] == 'pc') return SyncRole.pc;
-        final pc = json['pc'] is Map ? json['pc'] as Map : const {};
-        final me = json['me'] is Map ? json['me'] as Map : const {};
-        _pc = (
-          details: DeviceDetails.fromJson(pc['info']),
-          lastSync: _time(pc['last_sync']),
-          pairedAt: _time(me['paired_at']),
-        );
-        return SyncRole.paired;
-      }
-      if (r.statusCode == 401) {
-        if (_key != null) {
-          // Unpaired on the PC: forget the key, keep the library.
-          await _settings.setSyncKey(null);
-          await _store.clearBase();
-          await _settings.setSyncRev(0);
-        }
-        return SyncRole.off;
-      }
-      if (r.statusCode == 404) return SyncRole.off; // an older server
-    } catch (e) {
-      _reachable = false;
+    var answer = await _whoAmI();
+    // The PC may have another address now, and someone else its old one.
+    if ((answer == null || answer.statusCode == 401) && await _lookForPc()) {
+      answer = await _whoAmI();
     }
-    // Unreachable: keep what was known (a paired device stays paired).
+    _reachable = answer != null;
+    if (answer == null) {
+      // Unreachable: keep what was known (a paired device stays paired).
+      if (_role != SyncRole.unknown) return _role;
+      return _key != null ? SyncRole.paired : SyncRole.unknown;
+    }
+    if (answer.statusCode == 200) {
+      final json = jsonDecode(utf8.decode(answer.bodyBytes)) as Map;
+      if (json['device'] == 'pc') return SyncRole.pc;
+      final pc = json['pc'] is Map ? json['pc'] as Map : const {};
+      final me = json['me'] is Map ? json['me'] as Map : const {};
+      _pc = (
+        details: DeviceDetails.fromJson(pc['info']),
+        lastSync: _time(pc['last_sync']),
+        pairedAt: _time(me['paired_at']),
+      );
+      if (json['addresses'] case final List all) {
+        await _settings.setSyncAddresses([...all.whereType<String>()]);
+      }
+      return SyncRole.paired;
+    }
+    if (answer.statusCode == 401) {
+      if (_key != null) {
+        // Unpaired on the PC: forget the key, keep the library.
+        await _settings.setSyncKey(null);
+        await _store.clearBase();
+        await _settings.setSyncRev(0);
+      }
+      return SyncRole.off;
+    }
+    if (answer.statusCode == 404) return SyncRole.off; // an older server
     if (_role != SyncRole.unknown) return _role;
     return _key != null ? SyncRole.paired : SyncRole.unknown;
+  }
+
+  /// What the PC says this device is; null if it doesn't answer.
+  Future<http.Response?> _whoAmI() async {
+    try {
+      return await _client
+          .get(Uri.parse('$_api/pair/check'), headers: _headers)
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A phone with its own server: looks for the PC it's paired with in the
+  /// network, and where it was before. True if it's at another address: the
+  /// one used from now on.
+  Future<bool> _lookForPc() async {
+    final finder = _finder, key = _key;
+    if (finder == null || key == null || !_settings.ownServer) return false;
+    final now = _api;
+    final found = await finder.find(
+      key,
+      known: {..._settings.syncAddresses, Uri.parse(now).authority}.toList(),
+    );
+    // Unpaired or typed another one meanwhile.
+    if (found == null || found == now || _key != key || _api != now) {
+      return false;
+    }
+    logI('[Sync] the PC is at another address now');
+    await _settings.setApiUrl(found);
+    return true;
   }
 
   /// Syncs now (or right after the sync running).
@@ -729,14 +807,42 @@ class LibrarySync extends ChangeNotifier {
     return null;
   }
 
+  /// The PCs in this network that show a code to pair with now.
+  Future<List<({String address, String name})>> pcsShowingCode() async =>
+      await _finder?.showingCode() ?? const [];
+
   /// Stops syncing here (the library stays as it is).
   Future<void> unpair() async {
     await _settings.setSyncKey(null);
+    await _settings.setSyncAddresses(const []);
     await _store.clearBase();
     await _settings.setSyncRev(0);
     _role = SyncRole.off;
     _onPc = const {};
     notifyListeners();
+  }
+
+  /// The PC only: whether phones come in from the home network. Null: its
+  /// server doesn't say (it's from before, or it isn't on).
+  Future<PcSharing?> sharing() => _sharing('GET');
+
+  /// The PC only: lets them in or not. Null if it couldn't.
+  Future<PcSharing?> setSharing(bool on) => _sharing('PUT', {'on': on});
+
+  Future<PcSharing?> _sharing(String method, [Object? body]) async {
+    try {
+      final ask = http.Request(method, Uri.parse('$_api/sharing'))
+        ..headers.addAll(_headers);
+      if (body != null) ask.body = jsonEncode(body);
+      final r = await http.Response.fromStream(
+        await _client.send(ask),
+      ).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return null;
+      return PcSharing.fromJson(jsonDecode(utf8.decode(r.bodyBytes)) as Map);
+    } catch (e) {
+      logW('[Sync] sharing: $e');
+      return null;
+    }
   }
 
   /// The PC only: a code to pair a device, and its seconds left.

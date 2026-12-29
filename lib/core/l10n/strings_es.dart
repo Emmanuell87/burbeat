@@ -448,7 +448,7 @@ class StringsEs implements Strings {
       'No se pudo actualizar. ¿Está encendido el servidor?';
   @override
   String get notPaired =>
-      'Este dispositivo no está vinculado con tu PC. Vincúlalo en Ajustes › Biblioteca compartida (por Tailscale).';
+      'Este dispositivo no está vinculado con tu PC. Vincúlalo en Ajustes › Biblioteca compartida.';
 
   // ── When YouTube doesn't give a song ────────────────────────────────────
   @override
@@ -1035,6 +1035,25 @@ class StringsEs implements Strings {
   String get couldntRename =>
       'No se pudo cambiar el nombre. ¿Está encendido el servidor?';
   @override
+  String get shareWithPhone => 'Compartir con mi celular';
+  @override
+  String get shareWithPhoneAbout =>
+      'Tu celular entra por la red de la casa, vinculado con un código. Burbeat tiene que estar abierto aquí.';
+  @override
+  String get couldntShare => 'No se pudo activar. ¿Está encendido el servidor?';
+  @override
+  String get firewallAsks => 'Si Windows pregunta por Python, permítelo';
+  @override
+  String get firewallAsksAbout =>
+      'Es el servidor de Burbeat. Sin eso, tu celular no puede llegar a este PC.';
+  @override
+  String get firewallBlocks => 'Windows no deja entrar a tu celular';
+  @override
+  String get firewallBlocksAbout =>
+      'Pulsa Cambiar la configuración y marca Python, en redes privadas y públicas.';
+  @override
+  String get openIt => 'Abrir';
+  @override
   String get pairAPhone => 'Vincular un celular';
   @override
   String get pairAPhoneAbout =>
@@ -1113,7 +1132,14 @@ class StringsEs implements Strings {
       'El PC rechazó la sincronización ($status).';
   @override
   String get pairWithPcOwnAbout =>
-      'Este celular pone la música él solo. Vinculados, tu biblioteca y tus playlists son las mismas aquí y en el PC, y cada uno puede controlar al otro. En el PC: Ajustes › Biblioteca compartida › Mostrar código.';
+      'Este celular pone la música él solo. Vinculados, tu biblioteca y tus playlists son las mismas aquí y en el PC, y cada uno puede controlar al otro. En el PC, en el mismo Wi‑Fi: Ajustes › Biblioteca compartida, actívala y muestra el código.';
+  @override
+  String get lookingForPcs => 'Buscando tu PC…';
+  @override
+  String foundPc(String name) => 'Encontrado: $name';
+  @override
+  String get noPcFound =>
+      'Todavía no aparece el PC. Muestra el código en él, en el mismo Wi‑Fi, o escribe la dirección que muestra.';
   @override
   String get pcAddress => 'Dirección del PC';
   @override

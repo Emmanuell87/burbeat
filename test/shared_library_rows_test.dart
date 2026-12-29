@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:burbeat/core/database/database.service.dart';
 import 'package:burbeat/core/database/settings_service.dart';
+import 'package:burbeat/core/network/pc_finder.dart';
 import 'package:burbeat/core/theme/app_theme.dart';
 import 'package:burbeat/features/library/state/library_model.dart';
 import 'package:burbeat/features/playlists/state/playlists_model.dart';
@@ -22,6 +23,7 @@ http.Client pcServer({
   required bool local,
   List<String>? asked,
   bool devices = true,
+  Map<String, Object?>? sharing,
 }) => MockClient((req) async {
   asked?.add('${req.method} ${req.url.path}');
   http.Response json(Object body, [int status = 200]) =>
@@ -32,6 +34,10 @@ http.Client pcServer({
       local || paired
           ? json({'device': local ? 'pc' : 'd1'})
           : json({'detail': 'no'}, 401),
+    ('GET', '/sharing') when sharing != null => json(sharing),
+    ('PUT', '/sharing') when sharing != null => json(
+      sharing..addAll(jsonDecode(req.body) as Map<String, dynamic>),
+    ),
     ('POST', '/pair/code') => json({'code': '482913', 'seconds': 300}),
     ('GET', '/pair/devices') => json([
       if (devices)
@@ -52,6 +58,14 @@ http.Client pcServer({
   };
 });
 
+/// The PCs around that show a code.
+class NearbyPcs extends PcFinder {
+  List<({String address, String name})> pcs = const [];
+
+  @override
+  Future<List<({String address, String name})>> showingCode() async => pcs;
+}
+
 void main() {
   late Directory dir;
   var n = 0;
@@ -66,6 +80,7 @@ void main() {
     WidgetTester tester,
     http.Client client, {
     bool ownServer = false,
+    PcFinder? finder,
   }) async {
     late LibrarySync sync;
     await tester.runAsync(() async {
@@ -78,6 +93,7 @@ void main() {
         playlists: PlaylistsModel(settings, db: db),
         store: SyncStore(db),
         client: client,
+        finder: finder,
       );
       await sync.syncNow();
     });
@@ -122,6 +138,122 @@ void main() {
     expect(find.text('482 913'), findsOneWidget);
     expect(find.text('New code'), findsOneWidget);
     await tester.pumpWidget(const SizedBox()); // stops the countdown
+  });
+
+  testWidgets('the PC lets phones in with a switch, and says what Windows '
+      'does', (tester) async {
+    final sharing = <String, Object?>{
+      'on': false,
+      'everywhere': false,
+      'addresses': ['192.168.1.20:43827'],
+      'firewall': 'unknown',
+    };
+    final sync = await syncFor(
+      tester,
+      pcServer(local: true, devices: false, sharing: sharing),
+    );
+    Future<void> answered() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+
+    await show(tester, sync);
+    await answered();
+    expect(find.text('Share with my phone'), findsOneWidget);
+    expect(find.text('Show code'), findsNothing); // nobody could use it
+    expect(find.text('No devices paired yet'), findsNothing);
+
+    await tester.tap(find.byType(Switch));
+    await answered();
+    expect(sharing['on'], isTrue);
+    expect(find.textContaining('If Windows asks about Python'), findsOneWidget);
+    await tester.tap(find.text('Show code'));
+    await answered();
+    expect(find.text('192.168.1.20:43827'), findsOneWidget);
+
+    // They said no to Windows, and then yes: seen without doing anything.
+    sharing['firewall'] = 'blocked';
+    await tester.pump(const Duration(seconds: 3));
+    await answered();
+    expect(find.text("Windows isn't letting your phone in"), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    sharing['firewall'] = 'open';
+    await tester.pump(const Duration(seconds: 3));
+    await answered();
+    expect(find.textContaining('Windows'), findsNothing);
+
+    await tester.tap(find.byType(Switch));
+    await answered();
+    expect(sharing['on'], isFalse);
+    expect(find.text('482 913'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a phone got in: nothing about what Windows may ask', (
+    tester,
+  ) async {
+    final sync = await syncFor(
+      tester,
+      pcServer(local: true, sharing: {'on': true, 'firewall': 'unknown'}),
+    );
+    await show(tester, sync);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    expect(find.text('Phone'), findsOneWidget);
+    expect(find.textContaining('Windows'), findsNothing);
+    await tester.tap(find.text('Show code'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    // Without a network there's no address, and Tailscale isn't the reason.
+    expect(find.textContaining('Tailscale'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a phone finds the PC that shows a code', (tester) async {
+    final nearby = NearbyPcs();
+    final sync = await syncFor(
+      tester,
+      pcServer(local: false),
+      ownServer: true,
+      finder: nearby,
+    );
+    await show(tester, sync);
+    final address = find.byType(TextField).first;
+    String typed() => tester.widget<TextField>(address).controller!.text;
+    expect(find.text('Looking for your PC…'), findsOneWidget);
+    await tester.tap(find.text('Pair'));
+    await tester.pump();
+    expect(find.textContaining('No PC found yet'), findsOneWidget);
+
+    nearby.pcs = [(address: '192.168.1.20:43827', name: 'DESK')];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1)); // the error fades
+    expect(typed(), '192.168.1.20:43827');
+    expect(find.text('Found: DESK'), findsOneWidget);
+    expect(find.textContaining('No PC found yet'), findsNothing);
+
+    // Two: the user says which.
+    nearby.pcs = [...nearby.pcs, (address: '100.64.0.5:43827', name: 'LAP')];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(typed(), '192.168.1.20:43827');
+    await tester.tap(find.text('LAP'));
+    await tester.pump();
+    expect(typed(), '100.64.0.5:43827');
+
+    // What's typed is left alone.
+    await tester.enterText(address, 'my-pc');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(typed(), 'my-pc');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('no Sync now on the PC until a device is paired', (tester) async {

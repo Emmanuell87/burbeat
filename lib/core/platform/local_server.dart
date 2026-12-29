@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../utils/logging.dart';
+import 'listening_ports.dart';
 
 /// Where the server that comes with the app is.
 enum LocalServerState {
@@ -42,9 +43,9 @@ class ServerFiles {
 ///
 /// It starts with the app and closes with it, however the app ends: it
 /// leaves when the standard input the app holds open does. If it closes
-/// alone it's started again. On a PC, one already answering at the address
-/// (left on by the user, or by another window of the app) is used while it
-/// lasts. With anything else at its port, it goes to another ([reached]).
+/// alone it's started again. The app only uses its own: with anything else
+/// at its port, even another server like it (it'd have someone else's
+/// library), it goes to another port ([reached]).
 class LocalServer {
   LocalServer({
     Directory? folder,
@@ -60,7 +61,6 @@ class LocalServer {
     bool? phone,
     this.retryAfter = const Duration(seconds: 1),
     this.giveUpAfter = const Duration(seconds: 40),
-    this.watchEvery = const Duration(seconds: 3),
   }) : _folder = folder,
        _client = client ?? http.Client(),
        _run = run ?? _start,
@@ -87,9 +87,6 @@ class LocalServer {
 
   /// How long it can take to answer.
   final Duration giveUpAfter;
-
-  /// How often one that isn't the app's is checked to be still there.
-  final Duration watchEvery;
 
   /// Closing this many times in a row, it's left.
   static const int _tries = 3;
@@ -217,18 +214,7 @@ class LocalServer {
     final placing = _placing = Completer<void>();
     state.value = LocalServerState.starting;
     try {
-      // On a phone another's doesn't answer this app, and mustn't be told
-      // its key. Asking a port nobody has takes Windows two seconds to refuse.
-      final there =
-          !_phone &&
-          !await _isFree(address.port) &&
-          await _answers(address, const Duration(seconds: 1));
-      if (turn != _turn) return;
-      if (there) {
-        _moved = null;
-      } else {
-        await _place(address);
-      }
+      await _place(address);
       placing.complete();
       final kept =
           data ??
@@ -236,12 +222,6 @@ class LocalServer {
             p.join((await getApplicationSupportDirectory()).path, 'server'),
           );
       if (turn != _turn) return;
-      if (there) {
-        logI('[Server] one is already on at $address');
-        state.value = LocalServerState.running;
-        _watch(turn, address, kept);
-        return;
-      }
       await _launch(turn, address, kept, 1);
     } catch (e) {
       logE('[Server] $e');
@@ -293,19 +273,10 @@ class LocalServer {
     await start(api);
   }
 
-  /// The one in use isn't the app's: when it goes, the app starts its own.
-  void _watch(int turn, Uri address, Directory kept) {
-    Timer.periodic(watchEvery, (timer) async {
-      if (turn != _turn) return timer.cancel();
-      if (!timer.isActive || !await _isFree(address.port)) return;
-      if (!timer.isActive) return;
-      timer.cancel();
-      logI('[Server] the one in use is gone');
-      _launchLater(turn, address, kept, 1, Duration.zero);
-    });
-  }
-
   static Future<bool> _nobodyAt(int port) async {
+    // One that listens at every address of the PC doesn't keep Windows from
+    // giving this one to another: both would be at the same port.
+    if (Platform.isWindows && windowsListensAt(port)) return false;
     try {
       final socket = await ServerSocket.bind(
         InternetAddress.loopbackIPv4,

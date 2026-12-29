@@ -66,11 +66,20 @@ flutter run -d windows
 The app looks for the server at `http://localhost:43817`. To use another
 address, add `--dart-define=API_URL=http://<ip>:43817`.
 
+### The PC and the phone together
+
+On the PC, in *Settings > Shared library*, turn on *Share with my phone* and
+show a code. On the phone, on the same Wi-Fi, the same page finds the PC and
+asks for that code. If Windows asks about Python, allow it: it's the server.
+
+It's off until you turn it on, and only paired phones get in. What goes between
+them isn't encrypted, so it's meant for your home network, not a public one.
+With [Tailscale](https://tailscale.com/) on both it is, and it works away from
+home too.
+
 ### On a phone
 
-The server only takes requests from its own PC and, over
-[Tailscale](https://tailscale.com/), from devices paired with it: not from the
-rest of the Wi-Fi. Android, for its part, blocks plain HTTP unless the address
+Without a server of its own, an app takes everything from the PC's. Android, for its part, blocks plain HTTP unless the address
 is listed. Put the PC's Tailscale address in `android/local.properties` (not
 tracked by git; see `android/local.properties.example`):
 

@@ -16,13 +16,6 @@ class AppConfig {
     defaultValue: 'http://localhost:$apiPort',
   );
 
-  /// Whether Settings offers sharing the library with a PC. Not in the
-  /// builds for other people: their PC's server only answers that PC.
-  static const bool sharing = bool.fromEnvironment(
-    'SHARED_LIBRARY',
-    defaultValue: true,
-  );
-
   /// Whether the app says when a new version is out. Only in the builds for
   /// other people: one made from the source is updated from the source.
   static const bool newVersions = bool.fromEnvironment('NEW_VERSIONS');

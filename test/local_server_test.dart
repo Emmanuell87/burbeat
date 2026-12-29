@@ -4,7 +4,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:burbeat/core/database/settings_service.dart';
 import 'package:burbeat/core/network/api_client.dart';
+import 'package:burbeat/core/platform/listening_ports.dart';
 import 'package:burbeat/core/platform/local_server.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,7 +63,6 @@ void main() {
     data: Directory(p.join(folder.path, 'data')),
     retryAfter: const Duration(milliseconds: 10),
     giveUpAfter: const Duration(milliseconds: 500),
-    watchEvery: const Duration(milliseconds: 20),
     isFree: (port) async => !on,
     client: MockClient((r) async {
       if (!on) throw const SocketException('off');
@@ -97,19 +98,6 @@ void main() {
     expect(s.starting, isNull);
     expect(runs.single.first, endsWith('python.exe'));
     expect(runs.single.join(' '), contains('--port 43817 --with-parent'));
-  });
-
-  test('one that\'s already on is used', () async {
-    on = true;
-    final s = server();
-    await s.start(_api);
-    expect(s.state.value, LocalServerState.running);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(runs, isEmpty);
-    // Gone (it was another window's): the app starts its own, once.
-    on = false;
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect((runs.length, s.state.value), (1, LocalServerState.running));
   });
 
   test(
@@ -238,6 +226,18 @@ void main() {
     });
   });
 
+  test('Windows says which ports are in use', () async {
+    for (final address in [
+      InternetAddress.loopbackIPv4,
+      InternetAddress.loopbackIPv6,
+    ]) {
+      final one = await ServerSocket.bind(address, 0);
+      expect(windowsListensAt(one.port), isTrue, reason: '$address');
+      await one.close();
+      expect(windowsListensAt(one.port), isFalse, reason: '$address');
+    }
+  }, skip: !Platform.isWindows);
+
   group('its port taken by something else', () {
     late Set<int> taken;
     late List<Uri> asked;
@@ -279,7 +279,9 @@ void main() {
 
     for (final (what, theirs) in [
       ('silent', null),
-      ('that answers like a server', '<html>ok</html>'),
+      ('that answers', '<html>ok</html>'),
+      // It'd have someone else's library.
+      ('that is another server like it', _health),
     ]) {
       test('a program $what: it goes to the next free one', () async {
         final s = among(theirs: theirs);
@@ -288,6 +290,7 @@ void main() {
         expect(s.state.value, LocalServerState.running);
         expect(runs.single, contains('43819'));
         expect(s.reached(_api), 'http://localhost:43819');
+        expect(asked.map((u) => u.port).toSet(), {43819}); // only its own
         // Another server's address is left as it is.
         const pc = 'http://192.168.1.20:43817';
         expect(s.reached(pc), pc);
@@ -309,6 +312,21 @@ void main() {
         expect((s.placing, s.starting), (null, null));
       },
     );
+
+    test('nothing of the app goes to the one that has its port', () async {
+      final was = LocalServer.instance;
+      addTearDown(() => LocalServer.instance = was);
+      final s = LocalServer.instance = among(theirs: _health);
+      final settings = SettingsService.inMemory();
+      await s.start(settings.apiUrl);
+      // The music, and the library shared (another's would be copied here).
+      expect(settings.apiUrl, 'http://localhost:43819');
+      expect(settings.pcUrl, 'http://localhost:43819');
+      expect(settings.serverAddress, _api); // as it's shown to be edited
+      // A PC typed in Settings stays the one typed.
+      await settings.setApiUrl('http://192.168.1.20:43817');
+      expect(settings.pcUrl, 'http://192.168.1.20:43817');
+    });
 
     test('starting again, it stays where it was', () async {
       final s = among();

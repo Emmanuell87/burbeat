@@ -30,9 +30,6 @@ APP = Path(__file__).resolve().parent.parent
 RELEASE = Path("build/windows/x64/runner/Release")
 MARK = ".made-by-build_shared"
 
-# Sharing the library isn't offered to others: the server they get only
-# answers the PC it's on.
-NO_SHARING = "--dart-define=SHARED_LIBRARY=false"
 # It says when a newer one is out.
 NEW_VERSIONS = "--dart-define=NEW_VERSIONS=true"
 
@@ -116,7 +113,7 @@ def build(work: Path, letter: str) -> None:
     try:
         # Not at the drive's root: Flutter's build breaks there.
         subprocess.run(
-            ["flutter.bat", "build", "windows", "--release", NO_SHARING, NEW_VERSIONS],
+            ["flutter.bat", "build", "windows", "--release", NEW_VERSIONS],
             cwd=f"{letter}/source", env=env, check=True,
         )
     finally:

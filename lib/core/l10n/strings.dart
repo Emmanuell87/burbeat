@@ -247,7 +247,7 @@ class Strings {
   String get noOtherQuality => 'There is no other quality for this song.';
   String get couldntUpdate => "Couldn't update it. Is the server on?";
   String get notPaired =>
-      "This device isn't paired with your PC. Pair it in Settings › Shared library (over Tailscale).";
+      "This device isn't paired with your PC. Pair it in Settings › Shared library.";
 
   // ── When YouTube doesn't give a song ────────────────────────────────────
   String get thisSong => 'This song';
@@ -561,6 +561,17 @@ class Strings {
       'It keeps its library as it is, but stops syncing until you pair it again.';
   String get unpair => 'Unpair';
   String get couldntRename => "Couldn't rename it. Is the server on?";
+  String get shareWithPhone => 'Share with my phone';
+  String get shareWithPhoneAbout =>
+      'Your phone comes in from the home network, paired with a code. Burbeat has to be open here.';
+  String get couldntShare => "Couldn't turn it on. Is the server on?";
+  String get firewallAsks => 'If Windows asks about Python, allow it';
+  String get firewallAsksAbout =>
+      "It's Burbeat's server. Without that, your phone can't reach this PC.";
+  String get firewallBlocks => "Windows isn't letting your phone in";
+  String get firewallBlocksAbout =>
+      'Press Change settings and tick Python, on private and public networks.';
+  String get openIt => 'Open';
   String get pairAPhone => 'Pair a phone';
   String get pairAPhoneAbout =>
       'Shows a code to enter on the phone (Settings › Shared library).';
@@ -602,7 +613,11 @@ class Strings {
   String couldntPair(int status) => "Couldn't pair ($status).";
   String syncRefused(int status) => 'The PC refused the sync ($status).';
   String get pairWithPcOwnAbout =>
-      'This phone plays music on its own. Paired, your library and playlists are the same here and on the PC, and each can control the other. On the PC: Settings › Shared library › Show code.';
+      'This phone plays music on its own. Paired, your library and playlists are the same here and on the PC, and each can control the other. On the PC, on the same Wi‑Fi: Settings › Shared library, share it and show the code.';
+  String get lookingForPcs => 'Looking for your PC…';
+  String foundPc(String name) => 'Found: $name';
+  String get noPcFound =>
+      'No PC found yet. Show the code on it, on the same Wi‑Fi, or type the address it shows.';
   String get pcAddress => "PC's address";
   String get wrongAddress =>
       "That's not an address. The PC shows it with the code.";

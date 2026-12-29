@@ -38,12 +38,6 @@ enum SettingsCategory {
 
   final IconData icon;
 
-  /// The ones this build has.
-  static final List<SettingsCategory> shown = [
-    for (final c in values)
-      if (c != shared || AppConfig.sharing) c,
-  ];
-
   // Desktop has no mobile data: there it's only storage.
   String get title => switch (this) {
     playback => tr.playback,
@@ -138,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         children: [
                           const _NewVersionRow(),
-                          for (final c in SettingsCategory.shown) ...[
+                          for (final c in SettingsCategory.values) ...[
                             if (c == SettingsCategory.about)
                               const _LanguageRow(),
                             _CategoryTile(
@@ -205,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final tiles = [
       const _NewVersionRow(),
-      for (final c in SettingsCategory.shown) ...[
+      for (final c in SettingsCategory.values) ...[
         // Not a page of its own: whoever can't read this language finds it
         // at a glance.
         if (c == SettingsCategory.about) const _LanguageRow(),

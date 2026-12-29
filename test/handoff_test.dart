@@ -122,7 +122,8 @@ class FakeServer {
       final from = take.group(1)!;
       final s = states.remove(from);
       if (s == null) return json({'detail': 'no'}, 404);
-      taken[from] = names[device]!;
+      // Paused there: nothing to stop.
+      if (s['playing'] == true) taken[from] = names[device]!;
       return json(s);
     }
     return json({'detail': 'no'}, 404);
@@ -220,6 +221,28 @@ void main() {
     await pc.handoff.reportNow();
     expect(pc.player.isPlaying, isFalse);
     expect(await heard, 'Galaxy');
+  });
+
+  test('paused here when the phone took it: playing again stays', () async {
+    final server = FakeServer();
+    final pc = await device(server, 'pc');
+    final phone = await device(server, 'd1');
+    pc.queue.setBaseQueue([stream('aaaaaaaaaa1')]);
+    await pc.player.pause();
+    pc.player.position = const Duration(seconds: 20);
+    await pc.handoff.reportNow();
+    await phone.handoff.look();
+    expect(await phone.handoff.continueHere(), isNull);
+
+    // Farther on in the phone: offered back here.
+    phone.player.position = const Duration(minutes: 1);
+    await phone.handoff.reportNow();
+    await pc.handoff.look();
+    expect(pc.handoff.offer?.position, const Duration(minutes: 1));
+
+    pc.player.isPlaying = true;
+    await pc.handoff.reportNow();
+    expect(pc.player.isPlaying, isTrue);
   });
 
   test('the device just left offers nothing back for that song', () async {
