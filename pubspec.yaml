@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # For Android, the version's name and, after the +, its number: that one has to
 # grow for a phone to take it as an update.
-version: 1.0.0+1
+version: 0.9.0+1
 
 environment:
   sdk: ^3.9.2
