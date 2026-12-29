@@ -135,7 +135,10 @@ class PlayerStateModel extends ChangeNotifier {
 
   Future<void> pause() async {
     final r = _remote;
-    if (r == null) return player.pause();
+    if (r == null) {
+      _endedAt = null;
+      return player.pause();
+    }
     _echo.pressed(false);
     isPlaying = false;
     _remoteAt(position);
@@ -418,6 +421,7 @@ class PlayerStateModel extends ChangeNotifier {
     _playingSub = player.stream.playing.listen((playing) {
       if (_remote != null) return;
       isPlaying = playing;
+      if (playing) _endedAt = null;
       if (!playing && position.inMilliseconds > 0) {
         _settings?.setLastPositionMs(position.inMilliseconds);
       }
@@ -480,7 +484,7 @@ class PlayerStateModel extends ChangeNotifier {
         }
         _holdNextStart = true; // the next openTrack takes it
         final s = _queue?.handlePlaybackCompleted();
-        if (s == null) close();
+        if (s == null) await _stayOnLast(waits: false);
         return;
       }
 
@@ -497,9 +501,7 @@ class PlayerStateModel extends ChangeNotifier {
       final s = _queue?.handlePlaybackCompleted();
 
       logI('[PlayerState] song next: $s');
-      if (s == null) {
-        close();
-      }
+      if (s == null) await _stayOnLast(waits: true);
     });
 
     _volSub = player.stream.volume.listen((platformValue) {
@@ -520,6 +522,30 @@ class PlayerStateModel extends ChangeNotifier {
         _settings?.setLastPositionMs(position.inMilliseconds);
       }
     });
+  }
+
+  /// The queue ended: its last song stays, paused where it starts, to play
+  /// it again. [waits]: see [justEnded].
+  Future<void> _stayOnLast({required bool waits}) async {
+    _holdNextStart = false;
+    final last = id;
+    if (last == null || _queue?.current == null) return close();
+    if (waits) _endedAt = DateTime.now();
+    await player.pause();
+    if (_disposed || _remote != null || id != last || isPlaying) return;
+    await _jump(_soundStart());
+    // The pause saved where it was, its end: opened again, it'd be there.
+    _settings?.setLastPositionMs(0);
+  }
+
+  DateTime? _endedAt;
+  static const _endedFor = Duration(seconds: 20);
+
+  /// The queue ended by itself a moment ago, and nothing was played or
+  /// paused since: songs that come now (a radio on its way) go on with it.
+  bool get justEnded {
+    final at = _endedAt;
+    return at != null && DateTime.now().difference(at) < _endedFor;
   }
 
   /// The gain (dB) to play a track at, so every song sounds as loud
@@ -716,7 +742,11 @@ class PlayerStateModel extends ChangeNotifier {
     _adopt = (trackId: next.trackId, filePath: next.filePath);
     final s = _queue?.handlePlaybackCompleted();
     _adopt = null;
-    if (s == null) close();
+    if (s != null) return;
+    // It left the queue meanwhile: the queue's own stays, paused.
+    final cur = _queue?.current?.youtubeId;
+    if (cur == null) return close();
+    _queue?.openAgain(cur, play: false);
   }
 
   /// Another file than the current song's is loaded. If it's the one lined
@@ -778,6 +808,7 @@ class PlayerStateModel extends ChangeNotifier {
   }) {
     // Controlling another device: its songs play there (see [remote]).
     if (_remote != null) return;
+    _endedAt = null;
     id = trackId;
     currentFile = filePath;
     backgroundUrl = background;
@@ -1127,6 +1158,7 @@ class PlayerStateModel extends ChangeNotifier {
     notifyListeners();
 
     _sleepTimer = Timer(duration, () {
+      _endedAt = null;
       player.pause();
       _sleepRemaining = null;
       _sleepCountdown?.cancel();
@@ -1165,8 +1197,11 @@ class PlayerStateModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stop playback & clear metadata/UI state.
+  /// Stop playback & clear metadata/UI state. The open player closes too:
+  /// there's nothing to show in it.
   void close() {
+    _endedAt = null;
+    isMinimized = true;
     _slowTimer?.cancel();
     _preloaded = null;
     _opened = false;

@@ -56,7 +56,9 @@ class _Queue extends ChangeNotifier implements QueueStateModel {
   }
 
   @override
-  RemoteTarget? get remote => null;
+  RemoteTarget? remote;
+  @override
+  int listsPlayed = 0;
 
   Set<String> dropped = {};
 
@@ -74,6 +76,11 @@ class _Queue extends ChangeNotifier implements QueueStateModel {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _There implements RemoteTarget {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _NoDownloads extends DownloadService {
@@ -256,7 +263,13 @@ void main() {
           );
         }),
       );
-      KeepPlaying(queue: queue, prefs: prefs, streams: streams);
+      final keep = KeepPlaying(
+        queue: queue,
+        prefs: prefs,
+        streams: streams,
+        again: const [Duration(milliseconds: 60)],
+      );
+      addTearDown(keep.dispose);
     });
 
     final last = Song(
@@ -300,6 +313,58 @@ void main() {
       author: 'X',
       filePath: 'C:/music/$id.m4a',
     );
+
+    test('the same list played again brings it again', () async {
+      await prefs.setKeepPlaying(true);
+      await reachLast();
+      queue
+        ..added = null
+        ..listsPlayed = 1;
+      await reachLast();
+      expect(asked, hasLength(2));
+      expect(queue.added!.single.youtubeId, 'radioradio1');
+    });
+
+    test('another song meanwhile, and back to the last: it comes', () async {
+      await prefs.setKeepPlaying(true);
+      await reachLast();
+      queue
+        ..added = null
+        ..playing = song('firstfirst1', 'First')
+        ..coming = last
+        ..changed();
+      await reachLast();
+      expect(queue.added, isNotNull);
+    });
+
+    test('a radio that failed is asked for again, not for ever', () async {
+      await prefs.setKeepPlaying(true);
+      final there = radios;
+      radios = {};
+      await reachLast(); // waits past the second try
+      expect(asked, hasLength(2));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(asked, hasLength(2));
+
+      asked.clear();
+      queue.listsPlayed = 1;
+      queue.changed();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(queue.added, isNull);
+      radios = there;
+      await reachLast();
+      expect(queue.added!.single.youtubeId, 'radioradio1');
+    });
+
+    test('not for the queue of the device this one controls', () async {
+      await prefs.setKeepPlaying(true);
+      queue.remote = _There();
+      await reachLast();
+      expect(asked, isEmpty);
+      queue.remote = null; // it plays here now
+      await reachLast();
+      expect(queue.added, isNotNull);
+    });
 
     test('the radios of several of the list, taking turns, without what it '
         'has', () async {

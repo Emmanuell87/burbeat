@@ -125,6 +125,7 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _lookTimer;
   Timer? _soon;
   String? _lastSignature;
+  String? _lastQueue;
   bool _started = false;
   bool _continuing = false;
 
@@ -159,6 +160,7 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     _player.addListener(_playerChanged);
+    _queue.addListener(_queueChanged);
     _syncChanges?.addListener(_syncChanged);
     rest(false);
     unawaited(look());
@@ -180,6 +182,7 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _player.removeListener(_playerChanged);
+    _queue.removeListener(_queueChanged);
     _syncChanges?.removeListener(_syncChanged);
     _reportTimer?.cancel();
     _lookTimer?.cancel();
@@ -215,6 +218,23 @@ class Handoff extends ChangeNotifier with WidgetsBindingObserver {
     // Paused here: the offers matter again.
     if (wasPlaying && !_player.isPlaying) unawaited(look());
     notifyListeners();
+  }
+
+  /// What follows changed with the same song on (a radio that came, a drag):
+  /// told soon too, or a device controlling this one would show the queue
+  /// from before until the song changes.
+  void _queueChanged() {
+    if (_player.remote != null) return;
+    final now = [
+      for (final s in _queue.baseActive) s.youtubeId,
+      '|${_queue.baseIndex}|',
+      for (final s in _queue.upNext) s.youtubeId,
+      '|${_queue.repeatMode.name}|${_queue.shuffleEnabled}',
+    ].join(',');
+    if (now == _lastQueue) return;
+    _lastQueue = now;
+    _soon?.cancel();
+    _soon = Timer(_settle, _report);
   }
 
   static Map<String, Object?> songJson(Song s) => {

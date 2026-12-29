@@ -12,13 +12,19 @@ import 'stream_songs.dart';
 /// doesn't stop. Not with repeat on: what repeats is the list alone. Turned
 /// on during the list, what was added to it goes at once; during what was
 /// added, that plays to its end first. Nor while streaming isn't allowed
-/// (mobile data, with streaming off there).
+/// (mobile data, with streaming off there), nor for the queue of another
+/// device this one controls: that one adds its own.
 class KeepPlaying {
   KeepPlaying({
     required QueueStateModel queue,
     required PlaybackSettings prefs,
     required StreamSongs streams,
     Random? random,
+    this.again = const [
+      Duration(seconds: 10),
+      Duration(seconds: 30),
+      Duration(minutes: 1),
+    ],
   }) : _queue = queue,
        _prefs = prefs,
        _streams = streams,
@@ -30,13 +36,19 @@ class KeepPlaying {
   /// at random (so it sounds like the list, not only like its end).
   static const seedCount = 4;
 
+  /// How long after a radio that brought nothing (the server or the network
+  /// failed) it's asked for again, while the song is still the last one.
+  final List<Duration> again;
+
   final QueueStateModel _queue;
   final PlaybackSettings _prefs;
   final StreamSongs _streams;
   final Random _random;
 
-  /// The last song a radio was asked for (once per song reaching the end).
-  String? _askedFor;
+  /// The last song a radio was asked for, and in which list: once each time
+  /// it's reached, not while it stays.
+  ({String id, int list})? _asked;
+  Timer? _retry;
 
   /// The songs added here to the list [_addedTo]: when they end too, more
   /// come from the list's own songs, not from songs like songs like it.
@@ -49,9 +61,13 @@ class KeepPlaying {
   QueueSource? _heardIn;
 
   /// Ends the watch (tests).
-  void dispose() => _queue.removeListener(_check);
+  void dispose() {
+    _retry?.cancel();
+    _queue.removeListener(_check);
+  }
 
   void _check() {
+    if (_queue.remote != null) return;
     if (_queue.repeatMode == RepeatMode.all) _takeBack();
     final current = _queue.current;
     if (_queue.playingFrom != _heardIn) {
@@ -59,11 +75,27 @@ class KeepPlaying {
       _heard.clear();
     }
     if (current != null) _heard[current.youtubeId] = current;
+    final now = current == null
+        ? null
+        : (id: current.youtubeId, list: _queue.listsPlayed);
+    if (_asked != now) _forget();
     if (current == null || _queue.peekNext != null) return;
     if (!_prefs.keepPlaying || !_prefs.canStream) return;
     if (_queue.repeatMode != RepeatMode.off) return;
-    if (_askedFor == current.youtubeId) return;
-    _askedFor = current.youtubeId;
+    if (_asked != null) return;
+    _asked = now;
+    _ask(current, 0);
+  }
+
+  void _forget() {
+    _asked = null;
+    _retry?.cancel();
+  }
+
+  /// Asks for the radio of a list that ends in [current]; [tries]: how many
+  /// times it brought nothing before.
+  void _ask(Song current, int tries) {
+    final asked = _asked;
     final from = _queue.playingFrom;
     if (from != _addedTo) {
       _addedTo = from;
@@ -77,10 +109,19 @@ class KeepPlaying {
         seeds,
         list: [...list, ..._queue.upNext, ..._heard.values],
       );
-      // Still the last one, of the same list.
-      if (_queue.current?.youtubeId != current.youtubeId ||
+      if (_asked != asked) return; // it moved on, or was asked for again
+      // Not the last one now, or it repeats: asked for when it ends again.
+      if (_queue.remote != null ||
           _queue.peekNext != null ||
           _queue.repeatMode != RepeatMode.off) {
+        return _forget();
+      }
+      if (radio.isEmpty) {
+        if (tries < again.length) {
+          _retry = Timer(again[tries], () {
+            if (_asked == asked) _ask(current, tries + 1);
+          });
+        }
         return;
       }
       if (_queue.appendToBase(radio, from: from)) {
@@ -110,7 +151,7 @@ class KeepPlaying {
         if (s.youtubeId != playing && _added.contains(s.youtubeId)) s.youtubeId,
     };
     if (gone.isEmpty) return;
-    _askedFor = null;
+    _forget();
     _added.removeAll(gone);
     _queue.dropFromBase(gone);
   }

@@ -256,6 +256,10 @@ class QueueStateModel extends ChangeNotifier {
     return song;
   }
 
+  /// How many lists were played: tells one from the same one, played again.
+  int get listsPlayed => _listsPlayed;
+  int _listsPlayed = 0;
+
   /// The song [next] would play, without moving.
   Song? get peekNext => _queueService.peekNext;
 
@@ -366,6 +370,7 @@ class QueueStateModel extends ChangeNotifier {
         _refuse(songs[startAt.clamp(0, songs.length - 1)])) {
       return;
     }
+    _listsPlayed++;
     final playerClosed = player.currentFile == null;
     final cur = _queueService.setBaseQueue(songs, startAt: startAt);
     _openIfPresent(cur, reveal: playerClosed);
@@ -385,6 +390,7 @@ class QueueStateModel extends ChangeNotifier {
     bool play = true,
   }) async {
     if (songs.isEmpty) return;
+    _listsPlayed++;
     _playingFrom = from;
     if (_queueService.shuffleEnabled) _queueService.setShuffle(false);
     final cur = _queueService.setBaseQueue(
@@ -416,6 +422,7 @@ class QueueStateModel extends ChangeNotifier {
       if (songs.isNotEmpty) r.load(songs, shuffled: true, from: from);
       return;
     }
+    _listsPlayed++;
     _playingFrom = from;
     final playerClosed = player.currentFile == null;
     final cur = _queueService.setBaseQueueShuffled(songs);
@@ -424,11 +431,14 @@ class QueueStateModel extends ChangeNotifier {
   }
 
   /// Adds [songs] at the end of the base if it still plays [from] (the
-  /// user may have picked something else meanwhile). Whether they were.
+  /// user may have picked something else meanwhile). Whether they were. If
+  /// it had just ended, it goes on with them. Only this device's queue:
+  /// the one controlled adds its own.
   bool appendToBase(List<Song> songs, {required QueueSource? from}) {
-    if (_playingFrom != from || current == null) return false;
+    if (remote != null || _playingFrom != from || current == null) return false;
     _queueService.appendToBase(songs);
     notifyListeners();
+    if (songs.isNotEmpty && player.justEnded) next(userInitiated: false);
     return true;
   }
 

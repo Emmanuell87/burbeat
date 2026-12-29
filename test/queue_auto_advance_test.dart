@@ -20,6 +20,7 @@ void main() {
   late QueueStateModel queue;
   late MediaKitAudioHandler handler;
   late List<String> opened;
+  late bool started;
 
   Song song(String id) => Song(
     youtubeId: id,
@@ -68,6 +69,7 @@ void main() {
     // same player and queue.
     handler = MediaKitAudioHandler(player.player, queue);
     opened = [];
+    started = false;
     String? last;
     player.addListener(() {
       final id = player.id;
@@ -133,6 +135,78 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 1)),
   );
+
+  /// The queue has ended: its last song is at the start, paused.
+  Future<void> ended(String id) async {
+    await waitFor(id);
+    for (var i = 0; i < 200 && !(started && !player.isPlaying); i++) {
+      started |= player.position > const Duration(milliseconds: 500);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(player.id, id, reason: 'it stays loaded');
+    expect(player.isPlaying, isFalse);
+    expect(player.position, Duration.zero);
+    expect(player.duration, greaterThan(Duration.zero));
+  }
+
+  test(
+    'at the end of the queue the last song stays, and plays again',
+    () async {
+      queue.setBaseQueue([song('short_song')]);
+      expect(player.isMinimized, isFalse);
+      await ended('short_song');
+      expect(player.isMinimized, isFalse, reason: 'the open player stays');
+      expect(queue.current?.youtubeId, 'short_song');
+
+      await player.play();
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      expect(player.isPlaying, isTrue);
+      expect(player.position, greaterThan(const Duration(milliseconds: 300)));
+      expect(player.position, lessThan(const Duration(seconds: 2)));
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 1)),
+  );
+
+  test(
+    'songs that come just after the queue ended go on with it',
+    () async {
+      queue.setBaseQueue([song('short_song')]);
+      await ended('short_song');
+      queue.appendToBase([song('long_song_a')], from: null);
+      await waitFor('long_song_a');
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(player.isPlaying, isTrue);
+      expect(opened, ['short_song', 'long_song_a']);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 1)),
+  );
+
+  test(
+    'the queue ended by the sleep timer: more songs don\'t start it',
+    () async {
+      queue.setBaseQueue([song('short_song')]);
+      player.setSleepAtTrackEnd();
+      await ended('short_song');
+      queue.appendToBase([song('long_song_a')], from: null);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(player.id, 'short_song');
+      expect(player.isPlaying, isFalse);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 1)),
+  );
+
+  test('with its only song deleted, the open player closes', () async {
+    final only = song('long_song_a');
+    queue.setBaseQueue([only]);
+    expect(player.isMinimized, isFalse);
+    queue.removeSong(only);
+    expect(player.currentFile, isNull);
+    expect(player.isMinimized, isTrue);
+  }, skip: skip);
 
   test(
     'next from the notification skips exactly one song',

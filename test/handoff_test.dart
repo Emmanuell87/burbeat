@@ -23,6 +23,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// A player without the audio engine: opening a song "plays" it.
 class FakePlayer extends ChangeNotifier implements PlayerStateModel {
   @override
+  bool justEnded = false;
+  @override
   String? id;
   @override
   bool isPlaying = false;
@@ -243,6 +245,30 @@ void main() {
     pc.player.isPlaying = true;
     await pc.handoff.reportNow();
     expect(pc.player.isPlaying, isTrue);
+  });
+
+  test('songs that come into the queue are told, also while paused', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final server = FakeServer();
+    final pc = await device(server, 'pc');
+    addTearDown(pc.handoff.dispose);
+    pc.handoff.start();
+    List<Object?> told() => [
+      for (final s in server.states['pc']?['queue'] as List? ?? const [])
+        (s as Map)['id'],
+    ];
+    const soon = Duration(milliseconds: 800);
+    pc.queue.setBaseQueue([stream('aaaaaaaaaa1')]);
+    await pc.player.pause();
+    await Future<void>.delayed(soon);
+    expect(told(), ['aaaaaaaaaa1']);
+
+    pc.queue.appendToBase([stream('bbbbbbbbbb2')], from: null); // its radio
+    await Future<void>.delayed(soon);
+    expect(told(), ['aaaaaaaaaa1', 'bbbbbbbbbb2']);
+    pc.queue.removeBaseAt(1);
+    await Future<void>.delayed(soon);
+    expect(told(), ['aaaaaaaaaa1']);
   });
 
   test('the device just left offers nothing back for that song', () async {
